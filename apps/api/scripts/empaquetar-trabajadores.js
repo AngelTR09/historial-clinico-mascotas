@@ -25,7 +25,7 @@ for (const nombre of FUNCIONES) {
         outfile: path.join(carpeta, "index.mjs"),
         bundle: true,
         platform: "node",
-        target: "node20",
+        target: "node22",
         format: "esm",
         banner: { js: BANNER_REQUIRE },
         legalComments: "none",

@@ -57,8 +57,8 @@ run "cuatro_funciones_con_concurrencia_acotada_y_barrido_diario" {
   }
 
   assert {
-    condition     = aws_lambda_function.funcion["notificador"].runtime == "nodejs20.x" && length(aws_lambda_function.funcion["notificador"].vpc_config) == 0
-    error_message = "Node 20 y el notificador fuera de la VPC (solo habla con SES y SQS)."
+    condition     = aws_lambda_function.funcion["notificador"].runtime == "nodejs22.x" && length(aws_lambda_function.funcion["notificador"].vpc_config) == 0
+    error_message = "Node 22 y el notificador fuera de la VPC (solo habla con SES y SQS)."
   }
 }
 
@@ -251,4 +251,14 @@ run "con_trazado_todas_las_funciones_trazan_y_pueden_escribir" {
     condition     = alltrue([for f in aws_lambda_function.funcion : f.tracing_config[0].mode == "Active"]) && alltrue([for p in aws_iam_role_policy.funcion : strcontains(p.policy, "xray:PutTraceSegments")])
     error_message = "Con trazado_xray cada función traza y tiene permiso para enviar sus segmentos."
   }
+}
+
+run "un_runtime_sin_soporte_se_rechaza" {
+  command = plan
+
+  variables {
+    runtime_node = "nodejs20.x"
+  }
+
+  expect_failures = [var.runtime_node]
 }
