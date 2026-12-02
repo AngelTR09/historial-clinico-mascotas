@@ -66,3 +66,9 @@ variable "dominio" {
   description = "Dominio propio del proyecto. Vacío: no se crea la zona de Route 53 y los entornos usan el dominio de CloudFront. PENDIENTE de que el equipo lo decida y lo registre."
   default     = ""
 }
+
+variable "habilitar_cloudtrail" {
+  type        = bool
+  description = "Crea el trail de la cuenta y su bucket. El alcance del PMV lo deja fuera: habilitar solo si el equipo lo decide (docs/adr/0004-cloudtrail-y-xray.md)."
+  default     = false
+}

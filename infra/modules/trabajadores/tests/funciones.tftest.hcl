@@ -230,3 +230,25 @@ run "rechaza_ocr_sin_bucket" {
 
   expect_failures = [var.ocr_habilitado]
 }
+
+run "sin_trazado_no_hay_permisos_de_xray" {
+  command = apply
+
+  assert {
+    condition     = alltrue([for f in aws_lambda_function.funcion : length(f.tracing_config) == 0 || f.tracing_config[0].mode != "Active"]) && alltrue([for p in aws_iam_role_policy.funcion : !strcontains(p.policy, "xray:")])
+    error_message = "X-Ray apagado por defecto."
+  }
+}
+
+run "con_trazado_todas_las_funciones_trazan_y_pueden_escribir" {
+  command = apply
+
+  variables {
+    trazado_xray = true
+  }
+
+  assert {
+    condition     = alltrue([for f in aws_lambda_function.funcion : f.tracing_config[0].mode == "Active"]) && alltrue([for p in aws_iam_role_policy.funcion : strcontains(p.policy, "xray:PutTraceSegments")])
+    error_message = "Con trazado_xray cada función traza y tiene permiso para enviar sus segmentos."
+  }
+}
