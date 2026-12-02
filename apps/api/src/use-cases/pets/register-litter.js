@@ -58,7 +58,6 @@ export async function registrarCamada(ports, idDueno, inputs) {
                         raza: input.raza ?? null,
                         sexo: input.sexo ?? null,
                         fechaNacimientoAprox: input.fechaNacimientoAprox ?? null,
-                        claveFoto: input.claveFoto ?? null,
                         ubigeoDistrito: input.ubigeoDistrito ?? null,
                         estado: "activa",
                     })

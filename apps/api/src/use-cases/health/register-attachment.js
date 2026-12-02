@@ -2,7 +2,7 @@ import { CUOTA_OCR_DIARIA_POR_DUENO } from "@hcm/shared";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { adjuntos, eventosSalud, mascotas } from "../../db/schema.js";
-import { ErrorNoEncontrado } from "../../domain/errors.js";
+import { ErrorNoEncontrado, ErrorSolicitudInvalida } from "../../domain/errors.js";
 function aAdjunto(row) {
     return {
         id: row.id,
@@ -15,6 +15,11 @@ function aAdjunto(row) {
         confianzaOcr: row.confianzaOcr,
         creadoEn: row.creadoEn.toISOString(),
     };
+}
+/** `attachments/<idEvento>/<nombre>`, con un solo segmento después del evento (sin rutas ni `..`). */
+function esClaveDelEvento(clave, idEvento) {
+    const prefijo = `attachments/${idEvento}/`;
+    return clave.startsWith(prefijo) && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(clave.slice(prefijo.length));
 }
 /** Adjuntos ya recibidos hoy de este dueño, sin importar su mascota o evento. */
 async function contarAdjuntosHoy(idDueno) {
@@ -47,6 +52,11 @@ export async function registrarAdjunto(ports, idDueno, input) {
     }
     if (evento.idDueno !== idDueno) {
         throw new ErrorNoEncontrado("El evento de salud no existe");
+    }
+    // La clave tiene que ser una de las que entrega `solicitarUrlSubidaAdjunto` para este evento: aceptar
+    // cualquiera dejaría asociar el archivo de otra persona y leerlo por la URL de descarga.
+    if (!esClaveDelEvento(input.claveS3, input.idEvento)) {
+        throw new ErrorSolicitudInvalida("El archivo no corresponde a este evento de salud");
     }
     const adjuntosHoy = await contarAdjuntosHoy(idDueno);
     const cuotaSuperada = adjuntosHoy >= CUOTA_OCR_DIARIA_POR_DUENO;
