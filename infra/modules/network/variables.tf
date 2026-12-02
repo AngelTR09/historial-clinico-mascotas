@@ -89,3 +89,9 @@ variable "endpoint_xray" {
   description = "Endpoint de interfaz de X-Ray para el colector de la API privada (trazado_api). Cobra por hora y por zona."
   default     = false
 }
+
+variable "endpoint_parametros" {
+  type        = bool
+  description = "Endpoint de interfaz de Systems Manager para que la tarea privada lea sus parámetros al arrancar. Cobra por hora y por zona."
+  default     = false
+}

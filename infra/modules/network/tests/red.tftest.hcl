@@ -227,3 +227,18 @@ run "con_la_api_publica_no_se_paga_el_endpoint_de_xray" {
     error_message = "Las tareas públicas llegan por internet: no se crea un endpoint que cobra por hora."
   }
 }
+
+run "parametros_privados_agregan_el_endpoint_de_ssm" {
+  command = plan
+
+  variables {
+    api_privada         = true
+    correo_por_cola     = true
+    endpoint_parametros = true
+  }
+
+  assert {
+    condition     = contains(keys(aws_vpc_endpoint.interfaz), "ssm")
+    error_message = "Sin NAT, la tarea privada lee sus parámetros por el endpoint de Systems Manager."
+  }
+}
