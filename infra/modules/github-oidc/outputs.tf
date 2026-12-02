@@ -3,7 +3,7 @@ output "arn_rol_plan" {
   value       = aws_iam_role.plan.arn
 }
 
-output "arn_rol_despliegue" {
-  description = "ARN del rol de despliegue, que solo asume un job con el environment dev (variable de GitHub AWS_ROLE_ARN)."
-  value       = aws_iam_role.despliegue.arn
+output "arns_roles_despliegue" {
+  description = "ARN del rol de despliegue de cada entorno: va en la variable AWS_ROLE_ARN del GitHub Environment del mismo nombre."
+  value       = { for entorno, rol in aws_iam_role.despliegue : entorno => rol.arn }
 }

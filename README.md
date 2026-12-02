@@ -144,8 +144,8 @@ CloudFront. Los scripts que usa están en `scripts/despliegue/`.
 
 ### Preparar la cuenta (una sola vez)
 
-El bootstrap crea el bucket del estado de Terraform con su clave de cifrado, los presupuestos y los dos roles que
-asume GitHub Actions. Se aplica desde una terminal con credenciales de la cuenta:
+El bootstrap crea el bucket del estado de Terraform con su clave de cifrado, los presupuestos, el rol de plan y un
+rol de despliegue por entorno. Se aplica desde una terminal con credenciales de la cuenta:
 
 ```bash
 cd infra/envs/bootstrap
@@ -154,31 +154,25 @@ terraform init
 terraform apply
 ```
 
-Con sus salidas se cargan las variables del repositorio en GitHub (Settings, Secrets and variables, Actions):
-`AWS_ROLE_ARN`, `AWS_PLAN_ROLE_ARN`, `TF_STATE_BUCKET`, `AWS_TFSTATE_KMS_KEY`, `AWS_ACCOUNT_ID`, `AWS_REGION`,
-`CORREO_ALERTAS` y `CORREO_REMITENTE`. También hace falta el environment `dev`, limitado a la rama `development`
-y con aprobación obligatoria. El rol de despliegue solo confía en ese environment.
+Con sus salidas se configuran en GitHub las variables, los secretos de correo y los environments `dev`, `qa` y
+`prod`, y al final la variable `DESPLIEGUE_ACTIVO`. El detalle está en [`docs/flujo-y-entornos.md`](docs/flujo-y-entornos.md).
 
 ### Desplegar
 
-Se despliega lo que esté en `development`:
-
-```bash
-git checkout development
-git merge main
-git push origin development
-```
-
-El run queda esperando la aprobación del environment `dev` en la pestaña Actions. Cuando termina, el resumen
-muestra la URL de la web.
+Se despliega lo que se fusiona a `main` por pull request. El workflow construye una vez y promueve la misma revisión
+`dev` → `qa` → `prod`; `qa` espera la aprobación de su environment. **`prod` está bloqueado**
+([`docs/habilitar-prod.md`](docs/habilitar-prod.md)). Con un `dev` ya desplegado, antes de activar nada seguir
+[`docs/migracion-dev.md`](docs/migracion-dev.md). Cuando termina
+cada entorno, el resumen del run muestra la URL de su web.
 
 SES está en modo sandbox. Después de desplegar llegan dos correos: el enlace de verificación del remitente y la
 confirmación de la suscripción a las alertas. Hay que abrir los dos; sin el primero, SES no envía los códigos de
 inicio de sesión.
 
-### Apagar
+### Destruir un entorno
 
-Entre sesiones de laboratorio el entorno se destruye para no gastar créditos. El bootstrap se queda, porque guarda
+Borra sus datos y no es un paso del despliegue ni de la migración: exige respaldo verificado
+(`docs/migracion-dev.md`, apartado 2) y acuerdo del equipo. Se usa para no gastar créditos. El bootstrap se queda, porque guarda
 el estado. `backend.hcl` se completa con los datos del bootstrap y Terraform pide `owner`, `correos_alerta` y
 `correo_remitente`, los mismos valores que usa el workflow:
 

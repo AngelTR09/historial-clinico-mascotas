@@ -1,10 +1,10 @@
 # GitHub Actions se conecta a AWS mediante OIDC, sin guardar claves de acceso permanentes.
 # Se utilizan dos roles:
 # - Plan: permite validar los cambios de los pull requests con terraform plan.
-# - Despliegue: solo puede asumirlo un job que utilice el GitHub Environment configurado,
-#   previsto para dev y restringido a la rama development desde GitHub.
-# El despliegue no utiliza AdministratorAccess. Sus permisos se definen en una política
-# propia que limita los servicios, la región y los recursos del proyecto.
+# - Despliegue: uno por entorno (dev, qa y prod). Solo puede asumirlo un job que utilice el GitHub
+#   Environment de ese nombre, restringido a la rama main y, en qa y prod, con aprobación.
+# El despliegue no utiliza AdministratorAccess. Sus permisos se definen en una política propia
+# que limita los servicios, la región y los recursos de su entorno.
 
 data "aws_caller_identity" "actual" {}
 
@@ -17,9 +17,6 @@ locals {
   cuenta        = data.aws_caller_identity.actual.account_id
   arn_proveedor = "arn:aws:iam::${local.cuenta}:oidc-provider/token.actions.githubusercontent.com"
 
-  # El plan de los pull requests lee el estado de todos los entornos; el despliegue solo el de su prefijo.
-  raiz_estado = split("/", var.prefijo_estado)[0]
-
   # Las únicas políticas administradas de AWS que Terraform puede adjuntar a los roles del proyecto.
   politicas_adjuntables = [
     "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy",
@@ -29,7 +26,23 @@ locals {
     "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores",
   ]
 
-  roles_del_proyecto = "arn:aws:iam::${local.cuenta}:role/${var.nombre_proyecto}-*"
+  # Prefijo de nombres de cada entorno, incluidos los que todavía no tienen rol (prod): hay que negarlos igual.
+  prefijos = { for entorno in setunion(var.entornos_despliegue, ["dev", "qa", "prod"]) : entorno => lookup(var.prefijos_entornos, entorno, "${var.nombre_proyecto}-${entorno}") }
+
+  # Lo propio de cada entorno: el prefijo de sus recursos (hcm-qa), su rol y el prefijo de su estado. El rol
+  # de un entorno no nombra los recursos, los roles ni el estado de otro.
+  entornos = { for entorno in var.entornos_despliegue : entorno => {
+    prefijo = local.prefijos[entorno]
+    rol     = "${var.prefijo_rol_despliegue}-${entorno}"
+    estado  = "${var.raiz_estado}/${entorno}"
+    roles   = "arn:aws:iam::${local.cuenta}:role/${local.prefijos[entorno]}-*"
+  } }
+
+  # Nombres que el patrón "<prefijo>-*" de un entorno alcanza sin ser suyos: dev conserva "hcm", y "hcm-*" abarca
+  # los de qa y prod y los roles con los que GitHub entra a AWS (hcm-github-*). Se niegan aparte.
+  prefijos_ajenos = { for entorno, datos in local.entornos : entorno => sort([
+    for otro in concat(values(local.prefijos), ["${var.nombre_proyecto}-github"]) : otro if startswith(otro, "${datos.prefijo}-")
+  ]) }
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -85,13 +98,13 @@ resource "aws_iam_role_policy" "plan_estado" {
         Effect    = "Allow"
         Action    = "s3:ListBucket"
         Resource  = var.arn_bucket_estado
-        Condition = { StringLike = { "s3:prefix" = [local.raiz_estado, "${local.raiz_estado}/*"] } }
+        Condition = { StringLike = { "s3:prefix" = [var.raiz_estado, "${var.raiz_estado}/*"] } }
       },
       {
         Sid      = "LeerEstado"
         Effect   = "Allow"
         Action   = "s3:GetObject"
-        Resource = "${var.arn_bucket_estado}/${local.raiz_estado}/*"
+        Resource = "${var.arn_bucket_estado}/${var.raiz_estado}/*"
       },
       # use_lockfile bloquea el estado con un objeto <clave>.tflock dentro del mismo bucket: el plan
       # solo puede escribir y borrar esos archivos, nunca el estado ni otro objeto.
@@ -99,7 +112,7 @@ resource "aws_iam_role_policy" "plan_estado" {
         Sid      = "BloquearEstadoConArchivo"
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-        Resource = "${var.arn_bucket_estado}/${local.raiz_estado}/*.tflock"
+        Resource = "${var.arn_bucket_estado}/${var.raiz_estado}/*.tflock"
       },
       {
         Sid      = "DescifrarEstado"
@@ -113,7 +126,7 @@ resource "aws_iam_role_policy" "plan_estado" {
         Sid      = "NoLeerEvidencias"
         Effect   = "Deny"
         Action   = "s3:GetObject"
-        Resource = "arn:aws:s3:::${var.nombre_proyecto}-evidencias-*/*"
+        Resource = ["arn:aws:s3:::${var.nombre_proyecto}-evidencias-*/*", "arn:aws:s3:::${var.nombre_proyecto}-*-evidencias-*/*"]
       },
       {
         Sid      = "NoLeerValoresDeSecretos"
@@ -127,20 +140,22 @@ resource "aws_iam_role_policy" "plan_estado" {
         Sid         = "NoLeerOtrosParametros"
         Effect      = "Deny"
         Action      = "ssm:GetParameter*"
-        NotResource = "arn:aws:ssm:*:${local.cuenta}:parameter/${var.nombre_proyecto}/*"
+        NotResource = ["arn:aws:ssm:*:${local.cuenta}:parameter/${var.nombre_proyecto}/*", "arn:aws:ssm:*:${local.cuenta}:parameter/${var.nombre_proyecto}-*/*"]
       },
     ]
   })
 }
 
-# Rol de despliegue (environment dev)
+# Roles de despliegue (uno por entorno)
 
 resource "aws_iam_role" "despliegue" {
-  name                 = var.nombre_rol_despliegue
+  for_each = local.entornos
+
+  name                 = each.value.rol
   max_session_duration = 3600
 
-  # Un job que declara `environment: dev` recibe de GitHub el sub <prefijo>:environment:dev. Es el único que se
-  # acepta: sin comodines y sin el formato de rama (ref:refs/heads/...), que dejaría entrar a cualquier job de esa rama.
+  # Un job que declara `environment: qa` recibe de GitHub el sub <prefijo>:environment:qa. Es el único que acepta
+  # el rol de qa: sin comodines y sin el formato de rama (ref:refs/heads/...), que dejaría entrar a cualquier job de esa rama.
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -150,7 +165,7 @@ resource "aws_iam_role" "despliegue" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "${local.prefijo_sub}:environment:${var.entorno_despliegue}"
+          "token.actions.githubusercontent.com:sub" = "${local.prefijo_sub}:environment:${each.key}"
         }
       }
     }]
@@ -162,6 +177,7 @@ resource "aws_iam_role" "despliegue" {
 # aws-iam-no-policy-wildcards: Las acciones terminan en :* por servicio porque Terraform crea, lee, actualiza y borra cada recurso del stack; el límite está en la región, en los ARN de los roles y buckets del proyecto y en el prefijo del estado.
 #tfsec:ignore:aws-iam-no-policy-wildcards
 resource "aws_iam_policy" "despliegue" {
+  for_each = local.entornos
   #checkov:skip=CKV_AWS_289:Terraform crea roles IAM del proyecto; se limita a roles del proyecto y a cinco políticas administradas concretas
   #checkov:skip=CKV_AWS_290:Terraform escribe en los servicios del stack; el límite es la región, los ARN del proyecto y el prefijo del estado
   #checkov:skip=CKV_AWS_355:Crear recursos de red, balanceador o clave KMS no admite restringir por ARN; se limita por servicio y por región
@@ -169,8 +185,8 @@ resource "aws_iam_policy" "despliegue" {
   #checkov:skip=CKV_AWS_287:Sin permisos de credenciales de IAM: solo roles del proyecto
   #checkov:skip=CKV_AWS_288:Sin acceso a datos del estado fuera de su prefijo; las lecturas amplias son las de refresco de Terraform
   #checkov:skip=CKV_AWS_63:Las acciones usan comodín por servicio; el límite es la región, el ARN y el prefijo del estado
-  name        = "${var.nombre_rol_despliegue}-terraform"
-  description = "Terraform del entorno dev: servicios del stack en una región, roles y buckets del proyecto, estado bajo su prefijo."
+  name        = "${each.value.rol}-terraform"
+  description = "Terraform del entorno ${each.key}: servicios del stack en una región, roles y buckets del proyecto, estado bajo su prefijo."
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -184,19 +200,19 @@ resource "aws_iam_policy" "despliegue" {
         Effect    = "Allow"
         Action    = "s3:ListBucket"
         Resource  = var.arn_bucket_estado
-        Condition = { StringLike = { "s3:prefix" = [var.prefijo_estado, "${var.prefijo_estado}/*"] } }
+        Condition = { StringLike = { "s3:prefix" = [each.value.estado, "${each.value.estado}/*"] } }
       },
       {
         Sid      = "LeerYEscribirElEstado"
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject"]
-        Resource = "${var.arn_bucket_estado}/${var.prefijo_estado}/terraform.tfstate"
+        Resource = "${var.arn_bucket_estado}/${each.value.estado}/terraform.tfstate"
       },
       {
         Sid      = "CrearYBorrarElArchivoDeBloqueo"
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-        Resource = "${var.arn_bucket_estado}/${var.prefijo_estado}/terraform.tfstate.tflock"
+        Resource = "${var.arn_bucket_estado}/${each.value.estado}/terraform.tfstate.tflock"
       },
       {
         Sid      = "ClaveDelEstado"
@@ -212,13 +228,13 @@ resource "aws_iam_policy" "despliegue" {
         Sid      = "BucketsDelProyecto"
         Effect   = "Allow"
         Action   = "s3:*"
-        Resource = [for b in ["web", "evidencias"] : "arn:aws:s3:::${var.nombre_proyecto}-${b}-*"]
+        Resource = [for b in ["web", "evidencias"] : "arn:aws:s3:::${each.value.prefijo}-${b}-*"]
       },
       {
         Sid      = "ObjetosDeLosBucketsDelProyecto"
         Effect   = "Allow"
         Action   = "s3:*"
-        Resource = [for b in ["web", "evidencias"] : "arn:aws:s3:::${var.nombre_proyecto}-${b}-*/*"]
+        Resource = [for b in ["web", "evidencias"] : "arn:aws:s3:::${each.value.prefijo}-${b}-*/*"]
       },
       # Los permisos de los servicios regionales se limitan a la región
       {
@@ -251,20 +267,20 @@ resource "aws_iam_policy" "despliegue" {
           "iam:TagRole", "iam:UntagRole", "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy",
           "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole", "iam:ListRoleTags",
         ]
-        Resource = local.roles_del_proyecto
+        Resource = each.value.roles
       },
       {
         Sid       = "AdjuntarSoloPoliticasPermitidas"
         Effect    = "Allow"
         Action    = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
-        Resource  = local.roles_del_proyecto
+        Resource  = each.value.roles
         Condition = { ArnEquals = { "iam:PolicyARN" = local.politicas_adjuntables } }
       },
       {
         Sid       = "PasarRolesSoloAEcsLambdaYBackup"
         Effect    = "Allow"
         Action    = "iam:PassRole"
-        Resource  = local.roles_del_proyecto
+        Resource  = each.value.roles
         Condition = { StringEquals = { "iam:PassedToService" = ["ecs-tasks.amazonaws.com", "lambda.amazonaws.com", "backup.amazonaws.com"] } }
       },
       {
@@ -273,11 +289,65 @@ resource "aws_iam_policy" "despliegue" {
         Action   = "iam:CreateServiceLinkedRole"
         Resource = "arn:aws:iam::${local.cuenta}:role/aws-service-role/*"
       },
+      # Entornos aislados: los servicios regionales de arriba no se pueden acotar por nombre en todos
+      # los casos, así que se niega todo lo que lleve la etiqueta Env de otro entorno (prod, por ejemplo).
+      # Todos los recursos llevan Env por default_tags. `bootstrap` se exceptúa: es la clave del estado.
+      {
+        Sid      = "NoTocarOtroEntorno"
+        Effect   = "Deny"
+        Action   = "*"
+        Resource = "*"
+        Condition = {
+          StringNotEquals = { "aws:ResourceTag/Env" = [each.key, "bootstrap"] }
+          Null            = { "aws:ResourceTag/Env" = "false" }
+        }
+      },
     ]
   })
 }
 
 resource "aws_iam_role_policy_attachment" "despliegue" {
-  role       = aws_iam_role.despliegue.name
-  policy_arn = aws_iam_policy.despliegue.arn
+  for_each = local.entornos
+
+  role       = aws_iam_role.despliegue[each.key].name
+  policy_arn = aws_iam_policy.despliegue[each.key].arn
+}
+
+# El rol de dev existía antes de separar los entornos: se conserva en el estado en lugar de recrearlo.
+moved {
+  from = aws_iam_role.despliegue
+  to   = aws_iam_role.despliegue["dev"]
+}
+
+moved {
+  from = aws_iam_policy.despliegue
+  to   = aws_iam_policy.despliegue["dev"]
+}
+
+moved {
+  from = aws_iam_role_policy_attachment.despliegue
+  to   = aws_iam_role_policy_attachment.despliegue["dev"]
+}
+
+# Lo que el patrón de nombres de un entorno alcanza sin ser suyo (solo ocurre con dev, que conserva "hcm"). Va en una
+# política en línea aparte para no acercar la política principal al límite de 6144 caracteres.
+resource "aws_iam_role_policy" "despliegue_nombres_ajenos" {
+  for_each = { for entorno, ajenos in local.prefijos_ajenos : entorno => ajenos if length(ajenos) > 0 }
+
+  name = "nombres-de-otros-entornos"
+  role = aws_iam_role.despliegue[each.key].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "NegarLosNombresAjenos"
+      Effect = "Deny"
+      Action = ["iam:*", "s3:*"]
+      Resource = flatten([for p in each.value : [
+        "arn:aws:iam::${local.cuenta}:role/${p}-*",
+        "arn:aws:s3:::${p}-*",
+        "arn:aws:s3:::${p}-*/*",
+      ]])
+    }]
+  })
 }

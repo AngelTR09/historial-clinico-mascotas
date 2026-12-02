@@ -1,0 +1,235 @@
+name: Desplegar entorno
+
+# Despliega UNA revisión en UN entorno. Lo llama deploy.yml para dev, qa y prod, en ese orden y con los
+# mismos paquetes (imagen de la API, web y Lambdas) que construyó una sola vez.
+#
+# El job usa el GitHub Environment del entorno: es el único `sub` que acepta el rol de AWS de ese entorno
+# (ningún pull request ni otra rama puede asumirlo) y es donde se configuran la aprobación humana y la rama
+# permitida. Sin claves de larga vida: OIDC. Las variables y los secretos definidos en el environment
+# (AWS_ROLE_ARN, CORREO_REMITENTE...) reemplazan a los del repositorio.
+#
+# Los correos son secretos, no variables, y lo que imprimen Terraform y las políticas pasa por
+# scripts/despliegue/ocultar-correos.sh: los logs de un repositorio público los puede leer cualquiera con cuenta.
+on:
+  workflow_call:
+    inputs:
+      entorno:
+        description: dev, qa o prod
+        required: true
+        type: string
+    # deploy.yml los entrega por nombre; el valor de un secreto del environment tiene prioridad.
+    secrets:
+      CORREO_ALERTAS:
+        required: true
+      CORREO_REMITENTE:
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  desplegar:
+    name: Desplegar ${{ inputs.entorno }} (terraform apply)
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.entorno }}
+    timeout-minutes: 90
+    # Un apply no se cancela a medias: el siguiente despliegue del mismo entorno espera.
+    concurrency:
+      group: deploy-${{ inputs.entorno }}
+      cancel-in-progress: false
+    env:
+      ENTORNO: ${{ inputs.entorno }}
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_ids_cuentas_permitidas: ${{ vars.AWS_ACCOUNT_ID != '' && format('["{0}"]', vars.AWS_ACCOUNT_ID) || '[]' }}
+    steps:
+      - name: Comprobar el nombre del entorno
+        env:
+          PROD_HABILITADO: ${{ vars.PROD_HABILITADO }}
+        run: |
+          case "$ENTORNO" in
+            dev | qa) ;;
+            prod)
+              if [[ "$PROD_HABILITADO" != "true" ]]; then
+                echo "prod no está habilitado (docs/habilitar-prod.md)" >&2
+                exit 1
+              fi
+              ;;
+            *) echo "Entorno desconocido: $ENTORNO" >&2; exit 1 ;;
+          esac
+
+      # Un secreto sin crear llega como texto vacío y GitHub no avisa. Solo se comprueba que exista.
+      - name: Comprobar que los correos están configurados
+        env:
+          HAY_ALERTAS: ${{ secrets.CORREO_ALERTAS != '' }}
+          HAY_REMITENTE: ${{ secrets.CORREO_REMITENTE != '' }}
+        run: |
+          if [[ "$HAY_ALERTAS" != "true" || "$HAY_REMITENTE" != "true" ]]; then
+            echo "faltan los secretos CORREO_ALERTAS o CORREO_REMITENTE (docs/flujo-y-entornos.md)" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Los paquetes de esta misma revisión, construidos una vez en deploy.yml.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paquetes-lambdas
+          path: workers/dist
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: apps/web/dist
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: imagen-api
+          path: ${{ runner.temp }}/imagen
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.0
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: terraform init
+        working-directory: infra/envs/${{ inputs.entorno }}
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=lab09/$ENTORNO/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}" \
+            -backend-config="use_lockfile=true" \
+            -backend-config="kms_key_id=${{ vars.AWS_TFSTATE_KMS_KEY }}" \
+            -backend-config="encrypt=true"
+
+      - name: terraform validate
+        working-directory: infra/envs/${{ inputs.entorno }}
+        run: terraform validate
+
+      - name: terraform plan
+        working-directory: infra/envs/${{ inputs.entorno }}
+        env:
+          TF_VAR_correos_alerta: ${{ format('["{0}"]', secrets.CORREO_ALERTAS) }}
+          TF_VAR_correo_remitente: ${{ secrets.CORREO_REMITENTE }}
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/despliegue/ocultar-correos.sh" terraform plan -input=false -lock-timeout=60s \
+            -var="owner=${{ github.repository_owner }}" \
+            -out=entorno.tfplan
+          terraform show -json entorno.tfplan > entorno.tfplan.json
+
+      # Las políticas OPA corren sobre el plan antes de aplicar: etiquetas, servicios prohibidos, cifrado
+      # e ingreso desde internet. Si alguna niega, el apply no corre. La salida queda como evidencia.
+      - name: Políticas OPA sobre el plan
+        run: |
+          set -o pipefail
+          bash scripts/despliegue/ocultar-correos.sh docker run --rm -v "$PWD:/proyecto" -w /proyecto openpolicyagent/conftest:v0.56.0 \
+            test --all-namespaces --no-color --policy infra/policies "infra/envs/$ENTORNO/entorno.tfplan.json" | tee conftest.txt
+
+      - name: Evidencia del plan y de conftest
+        if: ${{ success() || failure() }}
+        run: |
+          {
+            echo "## Plan de $ENTORNO"
+            echo '```'
+            bash scripts/despliegue/ocultar-correos.sh jq -r '.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | "\(.change.actions | join("+"))\t\(.address)"' \
+              "infra/envs/$ENTORNO/entorno.tfplan.json" 2>/dev/null | sort || true
+            echo '```'
+            echo "## Conftest sobre el plan"
+            echo '```'
+            cat conftest.txt 2>/dev/null || echo "conftest no llegó a ejecutarse"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Un reemplazo de la base, de un bucket o de un secreto borra datos: si el plan lo propone, el apply no corre.
+      - name: El plan no destruye recursos con datos
+        run: bash scripts/despliegue/ocultar-correos.sh bash scripts/despliegue/revisar-plan.sh "infra/envs/$ENTORNO/entorno.tfplan.json"
+
+      - name: terraform apply
+        working-directory: infra/envs/${{ inputs.entorno }}
+        run: bash "$GITHUB_WORKSPACE/scripts/despliegue/ocultar-correos.sh" terraform apply -input=false entorno.tfplan
+
+      # El plan lleva valores sensibles: no se sube como artefacto y no queda en el runner.
+      - name: Borrar el plan
+        if: ${{ always() }}
+        run: rm -f "infra/envs/$ENTORNO/entorno.tfplan" "infra/envs/$ENTORNO/entorno.tfplan.json"
+
+      - name: Salidas de Terraform
+        working-directory: infra/envs/${{ inputs.entorno }}
+        run: |
+          terraform output
+          salidas=$(terraform output -json)
+          {
+            echo "CLUSTER=$(jq -r .nombre_cluster.value <<< "$salidas")"
+            echo "SERVICIO=$(jq -r .nombre_servicio.value <<< "$salidas")"
+            echo "REPOSITORIO_ECR=$(jq -r .url_repositorio_ecr.value <<< "$salidas")"
+            echo "BUCKET_WEB=$(jq -r .nombre_bucket_web.value <<< "$salidas")"
+            echo "ID_DISTRIBUCION=$(jq -r .id_distribucion.value <<< "$salidas")"
+            echo "DOMINIO=$(jq -r .dominio_cloudfront.value <<< "$salidas")"
+            # Los recursos llevan el nombre del entorno (por ejemplo hcm-qa-*): los scripts lo reciben de Terraform.
+            prefijo=$(jq -r .prefijo_recursos.value <<< "$salidas")
+            echo "PREFIJO_SECRETOS=$prefijo"
+            echo "PREFIJO_FUNCIONES=$prefijo"
+            echo "FAMILIA_TAREA=$(jq -r .nombre_servicio.value <<< "$salidas")"
+          } >> "$GITHUB_ENV"
+
+      # Desde aquí, lo que antes se hacía a mano después del apply. Cada paso es un script de
+      # scripts/despliegue/, probado en CI con servicios falsos, y es idempotente: un despliegue repetido
+      # no rota los secretos, no vuelve a subir una imagen que ya existe y solo reaplica lo que cambió.
+      - name: Cargar los secretos de la API (solo los que no tienen valor)
+        run: bash scripts/despliegue/cargar-secretos.sh
+
+      # No se reconstruye: se sube la imagen que ya pasó por los entornos anteriores.
+      - name: Subir la imagen de la API
+        run: |
+          docker load -i "$RUNNER_TEMP/imagen/imagen-api.tar"
+          imagen=$(IMAGEN_LOCAL="hcm-api:$GITHUB_SHA" ETIQUETA="${GITHUB_SHA::12}" bash scripts/despliegue/publicar-imagen.sh | tail -1)
+          echo "IMAGEN=$imagen" >> "$GITHUB_ENV"
+
+      # La definición de tarea nueva se registra sin tocar el servicio: primero se usa para migrar.
+      - name: Registrar la definición de tarea
+        run: |
+          tarea=$(bash scripts/despliegue/registrar-tarea.sh "$IMAGEN")
+          echo "TAREA_ARN=$tarea" >> "$GITHUB_ENV"
+
+      # La base se migra ANTES de cambiar la versión de la API: el código nuevo espera las columnas
+      # nuevas, y las migraciones solo agregan (la versión anterior sigue funcionando mientras tanto).
+      # Con el orden inverso, la API nueva atendía contra el esquema viejo hasta terminar la migración.
+      - name: Migrar la base de datos
+        run: bash scripts/despliegue/migrar-bd.sh "$TAREA_ARN"
+
+      - name: Desplegar la imagen en ECS
+        run: |
+          aws ecs update-service --region "$AWS_REGION" --cluster "$CLUSTER" --service "$SERVICIO" \
+            --task-definition "$TAREA_ARN" --force-new-deployment --query 'service.taskDefinition' --output text
+          if ! aws ecs wait services-stable --region "$AWS_REGION" --cluster "$CLUSTER" --services "$SERVICIO"; then
+            aws ecs describe-services --region "$AWS_REGION" --cluster "$CLUSTER" --services "$SERVICIO" \
+              --query 'services[0].events[:5].message' --output text
+            exit 1
+          fi
+
+      - name: Actualizar el código de las Lambdas
+        run: bash scripts/despliegue/actualizar-lambdas.sh
+
+      - name: Publicar la web
+        run: WEB_YA_COMPILADA=si bash scripts/despliegue/publicar-web.sh
+
+      - name: Prueba de humo
+        run: bash scripts/despliegue/probar-humo.sh "$DOMINIO"
+
+      - name: Resumen del despliegue
+        run: |
+          {
+            echo "## Despliegue de $ENTORNO"
+            echo "- Revisión: \`$GITHUB_SHA\`"
+            echo "- Aplicación: https://$DOMINIO"
+            echo "- Imagen: \`$IMAGEN\`"
+            echo "- Definición de tarea: \`$TAREA_ARN\`"
+            echo ""
+            echo "Pendiente a mano, porque llega por correo: abrir el enlace de verificación de SES y confirmar la suscripción de alertas de SNS."
+          } >> "$GITHUB_STEP_SUMMARY"

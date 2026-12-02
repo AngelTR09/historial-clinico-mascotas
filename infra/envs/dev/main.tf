@@ -1,7 +1,13 @@
 # Este entorno solo llama módulos de ../../modules (convención del proyecto: sin recursos sueltos).
-# dev y prod tienen la misma estructura; solo cambian las protecciones (local.proteger).
+# dev, qa y prod tienen la misma estructura; solo cambian el nombre, las protecciones (local.proteger) y
+# los valores por defecto de variables.tf.
 
 locals {
+  # Todos los recursos del entorno llevan su prefijo: dev, qa y prod comparten cuenta y sus nombres no pueden
+  # chocar. dev conserva "hcm", el nombre que tenía cuando era el único entorno: cambiarlo haría que Terraform
+  # reemplazara la base, los buckets y los secretos de cifrado, con pérdida de datos (docs/migracion-dev.md).
+  prefijo = "hcm"
+
   etiquetas = {
     Project = "hcm"
     Env     = "dev"
@@ -15,11 +21,15 @@ locals {
 module "red" {
   source = "../../modules/network"
 
+  nombre_proyecto = local.prefijo
+
   etiquetas_comunes = local.etiquetas
 }
 
 module "seguridad" {
   source = "../../modules/seguridad"
+
+  nombre_proyecto = local.prefijo
 
   etiquetas_comunes          = local.etiquetas
   dias_recuperacion_secretos = local.proteger ? 7 : 0
@@ -32,6 +42,8 @@ module "seguridad" {
 
 module "datos" {
   source = "../../modules/datos"
+
+  nombre_proyecto = local.prefijo
 
   forzar_borrado        = !local.proteger
   etiquetas_comunes     = local.etiquetas
@@ -49,6 +61,8 @@ module "datos" {
 module "mensajeria" {
   source = "../../modules/mensajeria"
 
+  nombre_proyecto = local.prefijo
+
   etiquetas_comunes = local.etiquetas
   arn_clave_datos   = module.seguridad.arn_clave_datos
   correos_alerta    = var.correos_alerta
@@ -60,12 +74,16 @@ module "mensajeria" {
 module "identidad" {
   source = "../../modules/identidad"
 
+  nombre_proyecto = local.prefijo
+
   etiquetas_comunes         = local.etiquetas
   proteccion_contra_borrado = local.proteger ? "ACTIVE" : "INACTIVE"
 }
 
 module "computo" {
   source = "../../modules/computo"
+
+  nombre_proyecto = local.prefijo
 
   forzar_borrado        = !local.proteger
   etiquetas_comunes     = local.etiquetas
@@ -117,6 +135,8 @@ module "computo" {
 module "borde" {
   source = "../../modules/borde"
 
+  nombre_proyecto = local.prefijo
+
   forzar_borrado           = !local.proteger
   etiquetas_comunes        = local.etiquetas
   dns_alb                  = module.computo.dns_alb
@@ -125,6 +145,8 @@ module "borde" {
 
 module "trabajadores" {
   source = "../../modules/trabajadores"
+
+  nombre_proyecto = local.prefijo
 
   etiquetas_comunes           = local.etiquetas
   ids_subredes_privadas       = module.red.ids_subredes_privadas
@@ -144,6 +166,8 @@ module "trabajadores" {
 module "observabilidad" {
   source = "../../modules/observabilidad"
 
+  nombre_proyecto = local.prefijo
+
   etiquetas_comunes        = local.etiquetas
   arn_tema_alertas         = module.mensajeria.arn_tema_alertas
   sufijo_arn_alb           = module.computo.sufijo_arn_alb
@@ -155,6 +179,8 @@ module "observabilidad" {
 
 module "respaldo" {
   source = "../../modules/respaldo"
+
+  nombre_proyecto = local.prefijo
 
   forzar_borrado    = !local.proteger
   etiquetas_comunes = local.etiquetas

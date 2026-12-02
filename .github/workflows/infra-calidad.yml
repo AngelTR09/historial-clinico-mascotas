@@ -1,0 +1,92 @@
+name: Infra (calidad)
+
+# Compuerta de calidad de Terraform, sin AWS: no usa cuenta ni credenciales. Es reutilizable para que
+# pase por ella todo lo que llega a AWS: la llaman infra.yml (en cada pull request) y deploy.yml (antes
+# de desplegar).
+on:
+  workflow_call: {}
+
+permissions:
+  contents: read
+
+# terraform_version es la misma que usa el equipo en local (mínimo 1.11, que trae use_lockfile): Terraform no lee
+# un estado escrito por una versión más nueva, así que quien aplica no puede tener una más reciente que esta.
+# Al actualizar Terraform en local se sube esta versión en el mismo PR.
+jobs:
+  calidad:
+    name: Calidad (sin AWS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Cada `init` dejaría su copia del proveedor de AWS (unos 700 MB) y son más de veinte: el disco del runner puede
+      # no alcanzar. Con una caché compartida cada carpeta solo guarda un enlace. Los init van de uno en uno porque dos
+      # a la vez sobre la misma caché la corrompen.
+      - name: Caché compartida de proveedores
+        run: |
+          mkdir -p "$RUNNER_TEMP/tf-plugins"
+          echo "TF_PLUGIN_CACHE_DIR=$RUNNER_TEMP/tf-plugins" >> "$GITHUB_ENV"
+          df -h .
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.0
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive infra
+
+      # Valida cada entorno y corre las pruebas de los módulos con proveedor simulado:
+      # no hace falta cuenta ni credenciales de AWS.
+      - name: terraform validate de los entornos
+        run: |
+          for entorno in infra/envs/*/; do
+            terraform -chdir="$entorno" init -backend=false -input=false -lockfile=readonly
+            terraform -chdir="$entorno" validate
+          done
+
+      # Los módulos no versionan su lockfile: se les presta el de dev (todos usan el mismo proveedor). Así Terraform
+      # compara el proveedor, también el que sale de la caché, con una suma versionada en el repositorio. Si no
+      # coincide, no lo usa. Con -lockfile=readonly un módulo que pida otra versión o proveedor falla en vez de aceptarlo.
+      # No definir TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE: sin lockfile, aceptaría la caché sin comprobarla.
+      - name: terraform test de los módulos
+        run: |
+          for modulo in infra/modules/*/; do
+            if [ -d "$modulo/tests" ]; then
+              cp infra/envs/dev/.terraform.lock.hcl "$modulo"
+              terraform -chdir="$modulo" init -backend=false -input=false -lockfile=readonly
+              terraform -chdir="$modulo" test
+            fi
+          done
+
+      # Un proveedor copiado (archivo) en vez de enlazado significa que la caché dejó de usarse.
+      - name: Uso de disco y proveedores enlazados
+        if: ${{ !cancelled() }}
+        run: |
+          enlaces=$(find infra -path '*/.terraform/providers/*' -type l | wc -l)
+          copias=$(find infra -path '*/.terraform/providers/*' -type f -name 'terraform-provider-*' | wc -l)
+          echo "carpetas enlazadas a la caché: $enlaces; proveedores copiados: $copias"
+          du -sh "$TF_PLUGIN_CACHE_DIR" infra
+          df -h .
+          test "$enlaces" -gt 0
+          test "$copias" -eq 0
+
+      - uses: aquasecurity/tfsec-action@b466648d6e39e7c75324f25d83891162a721f2d6 # v1.0.3
+        with:
+          working_directory: infra
+
+      - uses: bridgecrewio/checkov-action@c3e106d5f8f4253a6de5110efb41a080f83db294 # v12
+        with:
+          directory: infra
+          framework: terraform
+          quiet: true
+
+      - uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
+        with:
+          version: 0.61.0
+
+      - name: Pruebas de las políticas OPA
+        run: |
+          opa fmt --list --fail infra/policies
+          opa check --strict infra/policies
+          opa test infra/policies -v
