@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdaptadorColaEnMemoria } from "../adapters/local/in-memory-queue-adapter.js";
-import { INTENTOS_RECORDATORIO, TEMA_RECORDATORIO } from "../domain/temas-cola.js";
+import { INTENTOS_RECORDATORIO, TEMA_CORREO, TEMA_RECORDATORIO } from "../domain/temas-cola.js";
 import { registrarTrabajadorNotificador } from "./reminder-notifier-worker.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -65,5 +65,17 @@ describe("notificador de recordatorios (RNF 15 y 18)", () => {
         ports.cola.enqueue(TEMA_RECORDATORIO, recordatorio("b@example.com"));
         await ports.cola.esperarVacia();
         expect(recibidos).toEqual(["desparasitacion", "vacuna"]);
+    });
+});
+
+describe("notificador: correos encolados por la API", () => {
+    it("entrega tal cual el correo que la API encoló", async () => {
+        const recibidos = [];
+        const ports = { cola: new AdaptadorColaEnMemoria(), notificacion: { notify: async (input) => void recibidos.push(input) } };
+        registrarTrabajadorNotificador(ports);
+        const correo = { to: "a@example.com", template: "codigo_verificacion", data: { codigo: "123456", minutosVigencia: 15 } };
+        ports.cola.enqueue(TEMA_CORREO, correo);
+        await ports.cola.esperarVacia();
+        expect(recibidos).toEqual([correo]);
     });
 });

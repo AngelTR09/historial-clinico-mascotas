@@ -58,3 +58,14 @@ variable "ids_cuentas_permitidas" {
     error_message = "Cada cuenta debe ser un identificador de 12 dígitos."
   }
 }
+
+variable "correo_api" {
+  type        = string
+  description = "Cómo envía correo la API: \"directo\" (llama a SES) o \"cola\" (lo encola y lo envía la Lambda notificador). Con la API en subred privada sin endpoint de SES hace falta \"cola\"."
+  default     = "directo"
+
+  validation {
+    condition     = contains(["directo", "cola"], var.correo_api)
+    error_message = "correo_api debe ser \"directo\" o \"cola\"."
+  }
+}

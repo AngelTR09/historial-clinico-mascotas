@@ -90,6 +90,22 @@ describe("esquemaEntorno: falla al arrancar, no en producción a media operació
         expect(esquemaEntorno.safeParse({ ...aws, CORREO_REMITENTE: "no-es-correo" }).success).toBe(false);
     });
 
+    it("CORREO_CANAL es ses por defecto y con cola exige la URL de la cola de correo", () => {
+        const aws = {
+            ...valido(),
+            PROVEEDOR: "aws",
+            BUCKET_EVIDENCIAS: "b",
+            TABLA_PERFIL_PUBLICO: "t",
+            URL_COLA_NORMALIZACION: "https://sqs.us-east-2.amazonaws.com/123456789012/q",
+            URL_COLA_PROYECCION: "https://sqs.us-east-2.amazonaws.com/123456789012/p",
+            CORREO_REMITENTE: "no-responder@hcm.example",
+        };
+        expect(esquemaEntorno.parse(aws).CORREO_CANAL).toBe("ses");
+        expect(esquemaEntorno.safeParse({ ...aws, CORREO_CANAL: "cola" }).success).toBe(false);
+        expect(esquemaEntorno.safeParse({ ...aws, CORREO_CANAL: "cola", URL_COLA_CORREO: "https://sqs.us-east-2.amazonaws.com/123456789012/c" }).success).toBe(true);
+        expect(esquemaEntorno.safeParse({ ...aws, CORREO_CANAL: "sns" }).success).toBe(false);
+    });
+
     it("la API exige sus tres secretos, pero un trabajador (Lambda) no los necesita", () => {
         const { JWT_SECRET: _a, DOC_ENCRYPTION_KEY: _b, DOC_HMAC_PEPPER: _c, ...sinSecretos } = valido();
         expect(esquemaEntorno.safeParse(sinSecretos).success).toBe(false);

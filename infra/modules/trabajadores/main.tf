@@ -55,7 +55,15 @@ locals {
       en_vpc  = false
       timeout = 30
       memoria = 128
-      extra   = [{ Effect = "Allow", Action = "ses:SendEmail", Resource = var.arns_identidades_ses }]
+      extra = concat(
+        [{ Effect = "Allow", Action = "ses:SendEmail", Resource = var.arns_identidades_ses }],
+        # Con el correo por cola, además consume la cola `correo` que llena la API.
+        [for sentencia in [{
+          Effect   = "Allow"
+          Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+          Resource = lookup(var.arns_colas, "correo", "")
+        }] : sentencia if var.correo_por_cola],
+      )
       entorno = { CORREO_REMITENTE = var.correo_remitente }
     }
   }
@@ -208,6 +216,23 @@ resource "aws_lambda_event_source_mapping" "cola" {
   scaling_config {
     maximum_concurrency = 5
   }
+}
+
+# Correo de la API a través de la cola (CORREO_CANAL=cola). Sin ventana de espera: es el código con el que
+# la persona está intentando entrar.
+resource "aws_lambda_event_source_mapping" "correo" {
+  count = var.correo_por_cola ? 1 : 0
+
+  function_name           = aws_lambda_function.funcion["notificador"].arn
+  event_source_arn        = var.arns_colas["correo"]
+  batch_size              = 5
+  function_response_types = ["ReportBatchItemFailures"]
+
+  scaling_config {
+    maximum_concurrency = 2
+  }
+
+  depends_on = [aws_iam_role_policy.funcion]
 }
 
 resource "aws_cloudwatch_event_rule" "barrido_diario" {

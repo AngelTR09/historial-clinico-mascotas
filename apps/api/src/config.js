@@ -42,6 +42,10 @@ export const esquemaEntorno = z
     URL_COLA_RECORDATORIOS: z.string().url().optional(),
     // Remitente de los correos (SES). Con la cuenta en sandbox debe estar verificado.
     CORREO_REMITENTE: z.string().email().optional(),
+    // Cómo envía correo la API en AWS: "ses" (ella misma llama a SES) o "cola" (lo encola y lo envía el
+    // notificador, para una subred privada sin NAT ni endpoint de SES).
+    CORREO_CANAL: z.enum(["ses", "cola"]).default("ses"),
+    URL_COLA_CORREO: z.string().url().optional(),
     // Tope de solicitudes por minuto y por IP para el inicio de sesión y el alta de cuentas.
     LIMITE_AUTENTICACION_POR_MINUTO: z.coerce.number().int().positive().default(30),
     // Solo pruebas y demostraciones locales: el código de verificación del correo siempre vale esto.
@@ -70,6 +74,9 @@ export const esquemaEntorno = z
             if (!datos[clave]) {
                 contexto.addIssue({ code: "custom", path: [clave], message: `${clave} es obligatoria con PROVEEDOR=aws` });
             }
+        }
+        if (datos.CORREO_CANAL === "cola" && !datos.URL_COLA_CORREO) {
+            contexto.addIssue({ code: "custom", path: ["URL_COLA_CORREO"], message: "URL_COLA_CORREO es obligatoria con CORREO_CANAL=cola" });
         }
     }
 })

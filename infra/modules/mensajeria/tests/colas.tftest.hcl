@@ -18,8 +18,18 @@ run "cada_cola_tiene_dlq_y_tres_intentos" {
   command = apply
 
   assert {
-    condition     = length(aws_sqs_queue.cola) == 3 && length(aws_sqs_queue.fallidos) == 3
-    error_message = "Cada una de las tres colas debe tener su DLQ."
+    condition     = length(aws_sqs_queue.cola) == 4 && length(aws_sqs_queue.fallidos) == 4
+    error_message = "Cada una de las cuatro colas debe tener su DLQ."
+  }
+
+  assert {
+    condition     = aws_sqs_queue.cola["correo"].message_retention_seconds == 3600 && aws_sqs_queue.fallidos["correo"].message_retention_seconds == 86400 && aws_sqs_queue.cola["correo"].visibility_timeout_seconds == 180
+    error_message = "Los correos llevan códigos de un solo uso: se guardan poco y se reintentan pronto."
+  }
+
+  assert {
+    condition     = aws_sqs_queue.cola["recordatorios"].message_retention_seconds == 345600 && aws_sqs_queue.fallidos["recordatorios"].message_retention_seconds == 1209600 && aws_sqs_queue.cola["recordatorios"].visibility_timeout_seconds == 720
+    error_message = "Los recordatorios conservan su retención larga (RNF 18)."
   }
 
   assert {

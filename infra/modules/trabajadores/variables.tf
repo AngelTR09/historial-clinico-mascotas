@@ -93,3 +93,9 @@ variable "variables_entorno" {
   description = "Variables de entorno NO secretas comunes a todas las funciones."
   default     = {}
 }
+
+variable "correo_por_cola" {
+  type        = bool
+  description = "El notificador consume además la cola `correo`, que la API llena cuando CORREO_CANAL=cola."
+  default     = false
+}
