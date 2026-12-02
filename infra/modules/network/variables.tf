@@ -32,3 +32,36 @@ variable "endpoints_interfaz" {
   description = "Servicios con endpoint de interfaz para las Lambdas en subred privada (sin NAT no llegan a internet). secretsmanager: leer la contraseña de RDS; sqs: la Lambda de recordatorios encola. Cada uno cuesta ~USD 0,01 por hora y zona mientras exista."
   default     = ["secretsmanager", "sqs"]
 }
+
+variable "api_privada" {
+  type        = bool
+  description = "La API corre en las subredes privadas, sin IP pública y sin NAT: se crean los endpoints que Fargate necesita (ECR y CloudWatch Logs) y su salida queda limitada a los endpoints, S3, DynamoDB y RDS. Cada endpoint de interfaz cobra por hora y por zona (docs/adr/0001-api-en-subredes-privadas.md)."
+  default     = false
+
+  validation {
+    condition     = !var.api_privada || var.correo_por_cola || var.servicio_endpoint_correo != ""
+    error_message = "Sin NAT la API no llega a SES: usar el correo por cola (correo_por_cola) o indicar en servicio_endpoint_correo el endpoint de SES comprobado en la consola."
+  }
+}
+
+variable "correo_por_cola" {
+  type        = bool
+  description = "La API encola el correo y lo envía la Lambda notificador, que está fuera de la VPC."
+  default     = false
+}
+
+variable "servicio_endpoint_correo" {
+  type        = string
+  description = "Nombre corto del servicio del endpoint de interfaz con el que la API llega a SES (lo que sigue a com.amazonaws.<región>.). Sin confirmar: buscarlo en VPC > Endpoints > Crear endpoint antes de escribirlo. Vacío: no se crea."
+  default     = ""
+
+  validation {
+    condition     = var.servicio_endpoint_correo == "" || can(regex("^[a-z0-9][a-z0-9.-]*$", var.servicio_endpoint_correo))
+    error_message = "Escribir solo el nombre corto del servicio, sin com.amazonaws.<región>."
+  }
+
+  validation {
+    condition     = !endswith(var.servicio_endpoint_correo, "smtp")
+    error_message = "El endpoint de SMTP no sirve: la API envía con la API de SES (SDK), no por SMTP."
+  }
+}

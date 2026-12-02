@@ -24,6 +24,10 @@ module "red" {
   nombre_proyecto = local.prefijo
 
   etiquetas_comunes = local.etiquetas
+
+  api_privada              = var.api_privada
+  correo_por_cola          = var.correo_api == "cola"
+  servicio_endpoint_correo = var.servicio_endpoint_correo
 }
 
 module "seguridad" {
@@ -86,6 +90,9 @@ module "computo" {
   etiquetas_comunes     = local.etiquetas
   id_vpc                = module.red.id_vpc
   ids_subredes_publicas = module.red.ids_subredes_publicas
+  ids_subredes_privadas = module.red.ids_subredes_privadas
+  tareas_privadas       = var.api_privada
+  dependencias_red      = module.red.dependencias_api
   id_sg_alb             = module.red.id_sg_alb
   id_sg_api             = module.red.id_sg_api
   arn_clave_datos       = module.seguridad.arn_clave_datos

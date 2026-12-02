@@ -267,8 +267,15 @@ resource "aws_lb_listener" "http" {
   tags = var.etiquetas_comunes
 }
 
+# Si el servicio pasa a las subredes privadas antes de que existan los endpoints, las tareas nuevas no pueden bajar
+# la imagen y el circuit breaker revierte. Este recurso ata el servicio a la red: Terraform la crea primero (y al
+# destruir, la borra después).
+resource "terraform_data" "red_lista" {
+  input = var.dependencias_red
+}
+
 resource "aws_ecs_service" "api" {
-  #checkov:skip=CKV_AWS_333:Las tareas necesitan IP publica para llegar a las APIs de AWS sin NAT Gateway (política de costos del proyecto); el grupo de seguridad solo admite trafico del ALB
+  #checkov:skip=CKV_AWS_333:La IP publica solo se asigna con tareas_privadas=false, que sigue siendo el valor por defecto hasta aprobar el costo de los endpoints (docs/adr/0001); sin NAT es la unica salida a las APIs de AWS y el grupo de seguridad solo admite trafico del ALB. Con true no hay IP publica
   name            = local.nombre_servicio
   cluster         = aws_ecs_cluster.principal.id
   task_definition = aws_ecs_task_definition.api.arn
@@ -286,9 +293,9 @@ resource "aws_ecs_service" "api" {
   }
 
   network_configuration {
-    subnets          = var.ids_subredes_publicas
+    subnets          = var.tareas_privadas ? var.ids_subredes_privadas : var.ids_subredes_publicas
     security_groups  = [var.id_sg_api]
-    assign_public_ip = true
+    assign_public_ip = !var.tareas_privadas
   }
 
   load_balancer {
@@ -304,7 +311,7 @@ resource "aws_ecs_service" "api" {
     ignore_changes = [desired_count, task_definition]
   }
 
-  depends_on = [aws_lb_listener.http]
+  depends_on = [aws_lb_listener.http, terraform_data.red_lista]
 
   tags = var.etiquetas_comunes
 }
