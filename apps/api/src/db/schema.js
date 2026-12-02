@@ -32,8 +32,11 @@ export const duenos = pgTable("owners", {
     correoVerificadoEn: timestamp("email_verified_at", { withTimezone: true }),
     intentosFallidos: integer("failed_logins").notNull().default(0),
     bloqueadoHasta: timestamp("locked_until", { withTimezone: true }),
+    // `sub` del usuario de Cognito vinculado a esta cuenta; nulo hasta que se vincula.
+    cognitoSub: text("cognito_sub"),
 }, (table) => [
     uniqueIndex("owners_doc_hmac_idx").on(table.hmacDocumento),
+    uniqueIndex("owners_cognito_sub_idx").on(table.cognitoSub),
     // El correo es el nombre de usuario: único entre las cuentas que ya pueden iniciar sesión.
     uniqueIndex("owners_email_login_idx").on(sql `lower(${table.correo})`).where(sql `${table.contrasenaHash} IS NOT NULL`),
 ]);
@@ -131,7 +134,12 @@ export const veterinarios = pgTable("vets", {
     correoVerificadoEn: timestamp("email_verified_at", { withTimezone: true }),
     intentosFallidos: integer("failed_logins").notNull().default(0),
     bloqueadoHasta: timestamp("locked_until", { withTimezone: true }),
-}, (table) => [uniqueIndex("vets_email_login_idx").on(sql `lower(${table.correo})`).where(sql `${table.contrasenaHash} IS NOT NULL`)]);
+    // `sub` del usuario de Cognito vinculado a esta cuenta; nulo hasta que se vincula.
+    cognitoSub: text("cognito_sub"),
+}, (table) => [
+    uniqueIndex("vets_email_login_idx").on(sql `lower(${table.correo})`).where(sql `${table.contrasenaHash} IS NOT NULL`),
+    uniqueIndex("vets_cognito_sub_idx").on(table.cognitoSub),
+]);
 /**
  * Código de 6 dígitos de un solo uso para activar una cuenta (RNF 03). Se guarda solo su HMAC.
  * Pertenece a un dueño o a un veterinario, nunca a ambos.

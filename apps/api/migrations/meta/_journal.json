@@ -99,6 +99,13 @@
       "when": 1794382967724,
       "tag": "0013_recordatorios_despachados",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795618603027,
+      "tag": "0014_vincular_cognito",
+      "breakpoints": true
     }
   ]
 }

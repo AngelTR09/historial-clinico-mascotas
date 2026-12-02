@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import { config } from "./config.js";
 import { rutasAdjuntos } from "./routes/attachments.js";
 import { rutasAutenticacion } from "./routes/auth.js";
+import { rutasCognito } from "./routes/cognito.js";
 import { rutasEventosSalud } from "./routes/health-events.js";
 import { rutasAlmacenamientoLocal } from "./routes/local-storage.js";
 import { rutasDuenos } from "./routes/owners.js";
@@ -64,6 +65,10 @@ export async function buildApp(ports, opciones = {}) {
     await app.register(rutasVistaVeterinario, { ports });
     await app.register(rutasTransferencias, { ports });
     await app.register(rutasRecordatorios, { ports });
+    // Vincular cuentas solo tiene sentido si quien autentica es un proveedor externo (Cognito).
+    if (typeof ports.autenticacion.verificarIdentidad === "function") {
+        await app.register(rutasCognito, { ports });
+    }
     // Solo el adaptador local de almacenamiento sirve archivos; en AWS suben y bajan directo a S3.
     if (config.PROVEEDOR === "local") {
         await app.register(rutasAlmacenamientoLocal);

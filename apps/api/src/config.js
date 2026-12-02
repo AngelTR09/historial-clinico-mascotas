@@ -46,6 +46,15 @@ export const esquemaEntorno = z
     // notificador, para una subred privada sin NAT ni endpoint de SES).
     CORREO_CANAL: z.enum(["ses", "cola"]).default("ses"),
     URL_COLA_CORREO: z.string().url().optional(),
+    // Quién autentica en AWS: "local" (JWT firmado por la API) o "cognito" (tokens del user pool).
+    PROVEEDOR_AUTENTICACION: z.enum(["local", "cognito"]).default("local"),
+    // Emisor del user pool. Terraform entrega `cognito-idp.<región>.amazonaws.com/<pool>`, sin esquema.
+    COGNITO_EMISOR: z
+        .string()
+        .min(1)
+        .transform((valor) => (valor.startsWith("https://") ? valor : `https://${valor}`).replace(/\/+$/, ""))
+        .optional(),
+    COGNITO_CLIENTE: z.string().min(1).optional(),
     // Tope de solicitudes por minuto y por IP para el inicio de sesión y el alta de cuentas.
     LIMITE_AUTENTICACION_POR_MINUTO: z.coerce.number().int().positive().default(30),
     // Solo pruebas y demostraciones locales: el código de verificación del correo siempre vale esto.
@@ -73,6 +82,13 @@ export const esquemaEntorno = z
         for (const clave of AWS_OBLIGATORIAS) {
             if (!datos[clave]) {
                 contexto.addIssue({ code: "custom", path: [clave], message: `${clave} es obligatoria con PROVEEDOR=aws` });
+            }
+        }
+        if (datos.PROVEEDOR_AUTENTICACION === "cognito") {
+            for (const clave of ["COGNITO_EMISOR", "COGNITO_CLIENTE"]) {
+                if (!datos[clave]) {
+                    contexto.addIssue({ code: "custom", path: [clave], message: `${clave} es obligatoria con PROVEEDOR_AUTENTICACION=cognito` });
+                }
             }
         }
         if (datos.CORREO_CANAL === "cola" && !datos.URL_COLA_CORREO) {
