@@ -145,3 +145,16 @@ run "rechaza_el_endpoint_de_smtp" {
 
   expect_failures = [var.servicio_endpoint_correo]
 }
+
+run "el_alb_abre_el_443_cuando_tiene_certificado" {
+  command = plan
+
+  variables {
+    alb_https = true
+  }
+
+  assert {
+    condition     = aws_security_group_rule.alb_desde_cloudfront.from_port == 443 && aws_security_group_rule.alb_desde_cloudfront.to_port == 443
+    error_message = "Con certificado, CloudFront entra por 443 y no por 80."
+  }
+}

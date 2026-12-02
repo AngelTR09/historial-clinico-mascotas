@@ -36,6 +36,15 @@ module "presupuesto" {
   etiquetas_comunes               = local.etiquetas
 }
 
+# Zona del dominio, solo si el equipo ya tiene uno (variable dominio).
+module "zona_dns" {
+  count  = var.dominio == "" ? 0 : 1
+  source = "../../modules/zona-dns"
+
+  dominio           = var.dominio
+  etiquetas_comunes = local.etiquetas
+}
+
 module "github_oidc" {
   source = "../../modules/github-oidc"
 
@@ -47,5 +56,7 @@ module "github_oidc" {
   arn_clave_estado     = module.estado.arn_clave_estado
   entornos_despliegue  = var.entornos_despliegue
   region               = var.region
+  dominio              = var.dominio
+  arn_zona_dns         = var.dominio == "" ? "" : module.zona_dns[0].arn_zona
   etiquetas_comunes    = local.etiquetas
 }

@@ -36,6 +36,8 @@ locals {
     rol     = "${var.prefijo_rol_despliegue}-${entorno}"
     estado  = "${var.raiz_estado}/${entorno}"
     roles   = "arn:aws:iam::${local.cuenta}:role/${local.prefijos[entorno]}-*"
+    # Nombres que puede escribir en la zona compartida, incluidos los registros de validación de ACM (_xxx.).
+    registros = entorno == var.entorno_raiz ? [var.dominio, "origen.${var.dominio}", "_*.${var.dominio}"] : ["${entorno}.${var.dominio}", "*.${entorno}.${var.dominio}"]
   } }
 
   # Nombres que el patrón "<prefijo>-*" de un entorno alcanza sin ser suyos: dev conserva "hcm", y "hcm-*" abarca
@@ -243,10 +245,18 @@ resource "aws_iam_policy" "despliegue" {
         Action = [
           "ec2:*", "ecs:*", "ecr:*", "elasticloadbalancing:*", "rds:*", "sqs:*", "sns:*", "lambda:*",
           "cognito-idp:*", "kms:*", "secretsmanager:*", "ssm:*", "logs:*", "cloudwatch:*", "events:*",
-          "application-autoscaling:*", "backup:*", "backup-storage:*", "dynamodb:*", "ses:*",
+          "application-autoscaling:*", "backup:*", "backup-storage:*", "dynamodb:*", "ses:*", "acm:*",
         ]
         Resource  = "*"
         Condition = { StringEquals = { "aws:RequestedRegion" = var.region } }
+      },
+      # CloudFront solo acepta certificados y Web ACL creados en us-east-1: es la única excepción a la región.
+      {
+        Sid       = "CertificadoYWafDeCloudFront"
+        Effect    = "Allow"
+        Action    = ["acm:*", "wafv2:*"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
       },
       # CloudFront es un servicio global
       {
@@ -349,5 +359,42 @@ resource "aws_iam_role_policy" "despliegue_nombres_ajenos" {
         "arn:aws:s3:::${p}-*/*",
       ]])
     }]
+  })
+}
+
+# Registros del dominio: cada entorno escribe solo sus nombres en la zona compartida. Route 53 es global.
+resource "aws_iam_role_policy" "despliegue_dns" {
+  # Depende del dominio, que se conoce al planear; el ARN de la zona no existe hasta aplicar.
+  for_each = var.dominio == "" ? {} : local.entornos
+
+  name = "registros-del-dominio"
+  role = aws_iam_role.despliegue[each.key].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "LeerLaZona"
+        Effect   = "Allow"
+        Action   = ["route53:GetHostedZone", "route53:ListResourceRecordSets", "route53:ListTagsForResource"]
+        Resource = var.arn_zona_dns
+      },
+      {
+        Sid      = "EscribirSoloSusRegistros"
+        Effect   = "Allow"
+        Action   = "route53:ChangeResourceRecordSets"
+        Resource = var.arn_zona_dns
+        Condition = {
+          "ForAllValues:StringLike" = { "route53:ChangeResourceRecordSetsNormalizedRecordNames" = each.value.registros }
+          Null                      = { "route53:ChangeResourceRecordSetsNormalizedRecordNames" = "false" }
+        }
+      },
+      {
+        Sid      = "EsperarElCambio"
+        Effect   = "Allow"
+        Action   = "route53:GetChange"
+        Resource = "arn:aws:route53:::change/*"
+      },
+    ]
   })
 }

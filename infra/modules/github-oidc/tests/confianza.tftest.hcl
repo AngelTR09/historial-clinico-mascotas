@@ -335,3 +335,54 @@ run "dev_tiene_negados_los_nombres_de_qa_prod_y_github" {
     error_message = "La negación no puede tocar los recursos propios de dev."
   }
 }
+
+run "sin_dominio_ningun_rol_toca_route53" {
+  command = plan
+
+  assert {
+    condition     = length(aws_iam_role_policy.despliegue_dns) == 0 && !strcontains(aws_iam_policy.despliegue["dev"].policy, "route53:")
+    error_message = "Sin dominio no se concede nada sobre Route 53."
+  }
+}
+
+run "cada_entorno_escribe_solo_sus_registros" {
+  command = plan
+
+  variables {
+    entornos_despliegue = ["dev", "qa", "prod"]
+    dominio             = "ejemplo.test"
+    arn_zona_dns        = "arn:aws:route53:::hostedzone/Z0123456789"
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.despliegue_dns["dev"].policy).Statement[1].Condition["ForAllValues:StringLike"]["route53:ChangeResourceRecordSetsNormalizedRecordNames"] == ["dev.ejemplo.test", "*.dev.ejemplo.test"]
+    error_message = "dev solo escribe dev.<dominio> y lo que cuelga de él."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.despliegue_dns["prod"].policy).Statement[1].Condition["ForAllValues:StringLike"]["route53:ChangeResourceRecordSetsNormalizedRecordNames"] == ["ejemplo.test", "origen.ejemplo.test", "_*.ejemplo.test"]
+    error_message = "prod escribe la raíz, su origen y las validaciones de certificado."
+  }
+
+  assert {
+    condition     = alltrue([for p in aws_iam_role_policy.despliegue_dns : jsondecode(p.policy).Statement[1].Resource == "arn:aws:route53:::hostedzone/Z0123456789"])
+    error_message = "Solo la zona del proyecto."
+  }
+}
+
+run "us_east_1_solo_para_certificados_y_waf" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement :
+      toset(flatten([st.Action])) == toset(["acm:*", "wafv2:*"]) if try(st.Condition.StringEquals["aws:RequestedRegion"], "") == "us-east-1"
+    ])
+    error_message = "En us-east-1 solo se permiten ACM y WAF."
+  }
+
+  assert {
+    condition     = alltrue([for politica in aws_iam_policy.despliegue : length(politica.policy) < 6144])
+    error_message = "Una política administrada de IAM no puede pasar de 6144 caracteres."
+  }
+}

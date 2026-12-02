@@ -32,3 +32,8 @@ output "familia_tarea" {
   description = "Familia de la definición de tarea (para el despliegue)."
   value       = aws_ecs_task_definition.api.family
 }
+
+output "zona_alb" {
+  description = "Zona alojada del ALB, para el registro de alias."
+  value       = aws_lb.api.zone_id
+}

@@ -124,3 +124,36 @@ run "rechaza_tareas_privadas_sin_subredes_privadas" {
 
   expect_failures = [var.tareas_privadas]
 }
+
+run "sin_certificado_el_alb_escucha_en_http" {
+  command = plan
+
+  assert {
+    condition     = length(aws_lb_listener.http) == 1 && length(aws_lb_listener.https) == 0
+    error_message = "Sin dominio propio solo existe el listener HTTP."
+  }
+}
+
+run "con_certificado_el_alb_escucha_solo_en_https" {
+  command = plan
+
+  variables {
+    https           = true
+    arn_certificado = "arn:aws:acm:us-east-2:123456789012:certificate/abc"
+  }
+
+  assert {
+    condition     = length(aws_lb_listener.http) == 0 && aws_lb_listener.https[0].port == 443 && aws_lb_listener.https[0].protocol == "HTTPS" && aws_lb_listener.https[0].ssl_policy == "ELBSecurityPolicy-TLS13-1-2-2021-06"
+    error_message = "Con certificado solo hay HTTPS en 443 con TLS 1.2 o superior."
+  }
+}
+
+run "rechaza_https_sin_certificado" {
+  command = plan
+
+  variables {
+    https = true
+  }
+
+  expect_failures = [var.https]
+}

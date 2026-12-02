@@ -92,3 +92,26 @@ variable "region" {
   description = "Región de AWS donde se despliega el laboratorio: la política de despliegue solo permite servicios regionales en ella."
   default     = "us-east-2"
 }
+
+variable "dominio" {
+  type        = string
+  description = "Dominio de la zona compartida. Cada entorno solo puede escribir sus registros: prod, la raíz y origen.<dominio>; dev y qa, <entorno>.<dominio> y lo que cuelga de él. Vacío: ningún rol toca Route 53."
+  default     = ""
+}
+
+variable "arn_zona_dns" {
+  type        = string
+  description = "ARN de la zona de Route 53 del proyecto."
+  default     = ""
+
+  validation {
+    condition     = (var.arn_zona_dns == "") == (var.dominio == "")
+    error_message = "dominio y arn_zona_dns van juntos."
+  }
+}
+
+variable "entorno_raiz" {
+  type        = string
+  description = "Entorno que publica en la raíz del dominio."
+  default     = "prod"
+}

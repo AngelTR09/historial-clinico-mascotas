@@ -3,7 +3,7 @@
 # Reintenta porque el balanceador tarda un poco en dar la tarea por sana.
 set -euo pipefail
 
-dominio="${1:?Uso: probar-humo.sh <dominio de CloudFront>}"
+dominio="${1:?Uso: probar-humo.sh <dominio público de la aplicación>}"
 intentos="${INTENTOS:-20}"
 pausa="${PAUSA:-15}"
 

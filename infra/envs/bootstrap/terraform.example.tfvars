@@ -22,3 +22,7 @@ correos_alerta = ["tu-correo@example.com"]
 
 # prod NO está habilitado: no agregarlo hasta completar y firmar docs/habilitar-prod.md.
 # entornos_despliegue = ["dev", "qa", "prod"]
+
+# Solo con un dominio ya registrado: crea la zona de Route 53 que comparten los entornos. Después hay que
+# delegar el dominio en los servidores de nombres de la salida servidores_de_nombres.
+# dominio = "<dominio-del-proyecto>"

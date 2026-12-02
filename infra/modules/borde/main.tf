@@ -1,5 +1,5 @@
 # Borde: la web estática en S3 privado (OAC) y la API detrás de UNA sola distribución de
-# CloudFront con HTTPS en su dominio por defecto (no hace falta Route 53 ni ACM en el PMV).
+# CloudFront con HTTPS, en el dominio propio (variable dominio) o en el de CloudFront.
 #   /api/public/*  -> ALB, con caché corta (ficha pública, RNF 02)
 #   /api/*         -> ALB, sin caché (el prefijo /api se quita en el borde)
 #   resto          -> S3 (SPA)
@@ -57,7 +57,6 @@ locals {
   cache_optimizada       = data.aws_cloudfront_cache_policy.optimizada.id
   cache_deshabilitada    = data.aws_cloudfront_cache_policy.deshabilitada.id
   origen_todo_menos_host = data.aws_cloudfront_origin_request_policy.todo_menos_host.id
-  cabeceras_seguras      = aws_cloudfront_response_headers_policy.seguras.id
 }
 
 # aws-s3-enable-bucket-logging: Sin logs de acceso: CloudFront es el único lector y el contenido es público.
@@ -187,16 +186,18 @@ resource "aws_cloudfront_cache_policy" "ficha_publica" {
   }
 }
 
-# aws-cloudfront-use-secure-tls-policy: Sin dominio propio la distribución usa el certificado por defecto de CloudFront, que no permite fijar la política TLS mínima.
 # aws-cloudfront-enable-logging: Sin logs de acceso de CloudFront en el PMV: costo y mantenimiento sin RNF que los pida (alcance del PMV).
+# Con dominio y WAF habilitados se cumplen estas reglas. Sin ellos (valor por defecto mientras el equipo no tenga
+# dominio ni apruebe el costo del WAF) quedan omitidas con ese motivo.
+# aws-cloudfront-use-secure-tls-policy: sin dominio propio, el certificado por defecto de CloudFront no permite fijar la versión mínima de TLS; con dominio se fija TLSv1.2_2021.
 #tfsec:ignore:aws-cloudfront-use-secure-tls-policy
 #tfsec:ignore:aws-cloudfront-enable-logging
 resource "aws_cloudfront_distribution" "principal" {
-  #checkov:skip=CKV2_AWS_42:Sin dominio propio la distribucion usa el certificado por defecto de CloudFront
-  #checkov:skip=CKV2_AWS_47:WAF diferido: cuando se conecte arn_waf se le agregan las reglas gestionadas
-  #checkov:skip=CKV_AWS_68:WAF diferido: se enciende solo en la demostracion de seguridad (costo por regla); la variable arn_waf lo conecta
   #checkov:skip=CKV_AWS_86:Sin logs de acceso de CloudFront en el PMV: costo y mantenimiento sin RNF que los pida
-  #checkov:skip=CKV_AWS_174:Sin dominio propio la distribucion usa el certificado por defecto, que no permite fijar TLS minimo
+  #checkov:skip=CKV2_AWS_42:El certificado propio se usa cuando hay dominio (variable dominio, docs/adr/0002); sin el no hay certificado ACM posible
+  #checkov:skip=CKV_AWS_174:TLSv1.2_2021 se fija cuando hay dominio (docs/adr/0002); el certificado por defecto de CloudFront no permite fijarlo
+  #checkov:skip=CKV_AWS_68:El WAF se asocia con habilitar_waf=true, pendiente de aprobar su costo (docs/adr/0002)
+  #checkov:skip=CKV2_AWS_47:El Web ACL del modulo waf incluye AWSManagedRulesKnownBadInputsRuleSet; Checkov no lo sigue porque llega por variable y es opcional
   #checkov:skip=CKV_AWS_310:Sin origen de respaldo: la disponibilidad la da el ALB en dos zonas
   #checkov:skip=CKV_AWS_374:Sin restriccion geografica: los dueños pueden consultar desde cualquier pais
   enabled             = true
@@ -205,6 +206,7 @@ resource "aws_cloudfront_distribution" "principal" {
   default_root_object = "index.html"
   price_class         = var.clase_de_precio
   web_acl_id          = var.arn_waf
+  aliases             = var.dominio == "" ? [] : [var.dominio]
 
   origin {
     origin_id                = "web"
@@ -214,12 +216,12 @@ resource "aws_cloudfront_distribution" "principal" {
 
   origin {
     origin_id   = "api"
-    domain_name = var.dns_alb
+    domain_name = var.dominio == "" ? var.dns_alb : var.nombre_origen
 
     custom_origin_config {
       http_port              = 80
       https_port             = 443
-      origin_protocol_policy = "http-only"
+      origin_protocol_policy = var.dominio == "" ? "http-only" : "https-only"
       origin_ssl_protocols   = ["TLSv1.2"]
     }
   }
@@ -231,7 +233,7 @@ resource "aws_cloudfront_distribution" "principal" {
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = local.cache_optimizada
-    response_headers_policy_id = local.cabeceras_seguras
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.seguras.id
 
     function_association {
       event_type   = "viewer-request"
@@ -248,7 +250,7 @@ resource "aws_cloudfront_distribution" "principal" {
     compress                   = true
     cache_policy_id            = aws_cloudfront_cache_policy.ficha_publica.id
     origin_request_policy_id   = local.origen_todo_menos_host
-    response_headers_policy_id = local.cabeceras_seguras
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.seguras.id
 
     function_association {
       event_type   = "viewer-request"
@@ -265,7 +267,7 @@ resource "aws_cloudfront_distribution" "principal" {
     compress                   = true
     cache_policy_id            = local.cache_deshabilitada
     origin_request_policy_id   = local.origen_todo_menos_host
-    response_headers_policy_id = local.cabeceras_seguras
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.seguras.id
 
     function_association {
       event_type   = "viewer-request"
@@ -280,7 +282,10 @@ resource "aws_cloudfront_distribution" "principal" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = var.dominio == "" ? true : null
+    acm_certificate_arn            = var.dominio == "" ? null : var.arn_certificado
+    ssl_support_method             = var.dominio == "" ? null : "sni-only"
+    minimum_protocol_version       = var.dominio == "" ? null : "TLSv1.2_2021"
   }
 
   tags = var.etiquetas_comunes
@@ -322,7 +327,7 @@ resource "aws_s3_bucket_cors_configuration" "evidencias" {
 
   cors_rule {
     allowed_methods = ["PUT"]
-    allowed_origins = ["https://${aws_cloudfront_distribution.principal.domain_name}"]
+    allowed_origins = ["https://${var.dominio == "" ? aws_cloudfront_distribution.principal.domain_name : var.dominio}"]
     allowed_headers = ["*"]
     max_age_seconds = 3000
   }

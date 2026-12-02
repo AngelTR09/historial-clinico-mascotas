@@ -22,7 +22,7 @@ variable "nombre_bucket_evidencias" {
 
 variable "arn_waf" {
   type        = string
-  description = "ARN del WebACL de WAF. null mientras WAF esté diferido (solo en la demostración de seguridad)."
+  description = "ARN del Web ACL de alcance CLOUDFRONT (módulo waf). null: la distribución queda sin WAF."
   default     = null
 }
 
@@ -36,4 +36,27 @@ variable "forzar_borrado" {
   type        = bool
   description = "Permite que terraform destroy borre el bucket de la web aunque tenga contenido. Solo true en dev (sin él el destroy falla); en prod siempre false y una política OPA lo impide."
   default     = false
+}
+
+variable "dominio" {
+  type        = string
+  description = "Dominio propio de la distribución. Vacío: se usa el de CloudFront con su certificado por defecto."
+  default     = ""
+
+  validation {
+    condition     = var.dominio == "" || (var.arn_certificado != null && var.nombre_origen != null)
+    error_message = "Con dominio propio hacen falta el certificado de us-east-1 (arn_certificado) y el nombre de origen del ALB (nombre_origen)."
+  }
+}
+
+variable "arn_certificado" {
+  type        = string
+  description = "Certificado de ACM en us-east-1 que cubre el dominio."
+  default     = null
+}
+
+variable "nombre_origen" {
+  type        = string
+  description = "Nombre del ALB cubierto por su certificado: CloudFront le habla por HTTPS usando este nombre."
+  default     = null
 }

@@ -28,6 +28,7 @@ module "red" {
   api_privada              = var.api_privada
   correo_por_cola          = var.correo_api == "cola"
   servicio_endpoint_correo = var.servicio_endpoint_correo
+  alb_https                = var.dominio != ""
 }
 
 module "seguridad" {
@@ -102,6 +103,8 @@ module "computo" {
   etiqueta_imagen       = var.etiqueta_imagen
   tareas_minimas        = var.tareas_minimas
   proteccion_alb        = local.proteger
+  https                 = var.dominio != ""
+  arn_certificado       = one(module.certificados[*].arn_certificado_origen)
 
   arn_bucket_evidencias = module.datos.arn_bucket_evidencias
   arns_tablas_dynamodb  = [module.datos.arn_tabla_perfil_publico]
@@ -150,6 +153,51 @@ module "borde" {
   etiquetas_comunes        = local.etiquetas
   dns_alb                  = module.computo.dns_alb
   nombre_bucket_evidencias = module.datos.nombre_bucket_evidencias
+  arn_waf                  = one(module.waf[*].arn)
+  dominio                  = var.dominio
+  arn_certificado          = one(module.certificados[*].arn_certificado_web)
+  nombre_origen            = one(module.certificados[*].nombre_origen)
+}
+
+# Borde con dominio propio y WAF. Los tres módulos quedan apagados hasta que el equipo confirme el dominio y el costo.
+module "waf" {
+  count  = var.habilitar_waf ? 1 : 0
+  source = "../../modules/waf"
+
+  providers = {
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  nombre_proyecto   = local.prefijo
+  etiquetas_comunes = local.etiquetas
+}
+
+module "certificados" {
+  count  = var.dominio == "" ? 0 : 1
+  source = "../../modules/certificados"
+
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  nombre_proyecto   = local.prefijo
+  etiquetas_comunes = local.etiquetas
+  dominio           = var.dominio
+  id_zona           = var.id_zona_dns
+}
+
+module "dns" {
+  count  = var.dominio == "" ? 0 : 1
+  source = "../../modules/dns"
+
+  dominio           = var.dominio
+  id_zona           = var.id_zona_dns
+  nombre_origen     = module.certificados[0].nombre_origen
+  dns_alb           = module.computo.dns_alb
+  zona_alb          = module.computo.zona_alb
+  dns_distribucion  = module.borde.dominio_cloudfront
+  zona_distribucion = module.borde.zona_distribucion
 }
 
 module "trabajadores" {
