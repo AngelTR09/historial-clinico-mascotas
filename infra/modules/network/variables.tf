@@ -65,3 +65,9 @@ variable "servicio_endpoint_correo" {
     error_message = "El endpoint de SMTP no sirve: la API envía con la API de SES (SDK), no por SMTP."
   }
 }
+
+variable "alb_https" {
+  type        = bool
+  description = "El ALB recibe a CloudFront por el puerto 443 (con certificado propio) en lugar del 80."
+  default     = false
+}

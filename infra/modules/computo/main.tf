@@ -1,7 +1,7 @@
-# La API de Fastify utiliza la misma imagen Docker que en local
-# y se ejecuta en ECS Fargate, detrás de un ALB con escalado automático.
-# CloudFront se encarga de la conexión TLS y el ALB restringe el acceso
-# mediante la lista de prefijos de CloudFront. 
+# La API de Fastify con la misma imagen Docker que corre en local (apps/api/Dockerfile), en
+# ECS Fargate detrás de un ALB, con Application Auto Scaling. El ALB solo acepta tráfico de
+# CloudFront (grupo de seguridad con la lista de prefijos gestionada por AWS), por HTTPS cuando
+# hay dominio propio (variable https) y por HTTP mientras no lo haya.
 
 data "aws_region" "actual" {}
 
@@ -215,9 +215,9 @@ resource "aws_ecs_task_definition" "api" {
 #tfsec:ignore:aws-elb-alb-not-public
 resource "aws_lb" "api" {
   #checkov:skip=CKV_AWS_150:deletion_protection lo controla proteccion_alb: true en prod, false en dev para poder hacer destroy
-  #checkov:skip=CKV2_AWS_20:La TLS termina en CloudFront; el ALB solo es alcanzable desde la lista de prefijos de CloudFront
-  #checkov:skip=CKV2_AWS_28:WAF diferido: se enciende solo en la demostracion de seguridad (cobra por regla) y va delante de CloudFront
   #checkov:skip=CKV_AWS_91:Sin logs de acceso del ALB: CloudFront ya los registra y el volumen en S3 no tiene RNF que lo pida
+  #checkov:skip=CKV2_AWS_20:No hay redireccion de HTTP a HTTPS: con https=true solo existe el listener 443; con false (sin dominio, docs/adr/0002) no hay certificado posible
+  #checkov:skip=CKV2_AWS_28:El WAF va en CloudFront (modulo waf) y el grupo de seguridad del ALB solo admite la lista de prefijos de CloudFront
   name                       = "${var.nombre_proyecto}-alb"
   load_balancer_type         = "application"
   internal                   = false
@@ -250,14 +250,35 @@ resource "aws_lb_target_group" "api" {
   tags = var.etiquetas_comunes
 }
 
-# aws-elb-http-not-used: Compromiso de costo del PMV: sin dominio propio no hay certificado ACM para el ALB. La TLS termina en CloudFront y el ALB solo admite la lista de prefijos de CloudFront.
+# Un listener u otro, según haya certificado. CloudFront habla con el ALB por el mismo protocolo (módulo borde) y
+# el grupo de seguridad abre ese puerto (módulo network).
+# aws-elb-http-not-used: solo se crea sin dominio propio (https=false), cuando no hay certificado posible; la TLS termina en CloudFront y el ALB solo admite la lista de prefijos de CloudFront.
 #tfsec:ignore:aws-elb-http-not-used
 resource "aws_lb_listener" "http" {
-  #checkov:skip=CKV_AWS_2:La TLS termina en CloudFront; el ALB solo es alcanzable desde la lista de prefijos de CloudFront
-  #checkov:skip=CKV_AWS_103:Sin listener HTTPS: no hay dominio propio ni certificado ACM en el PMV
+  #checkov:skip=CKV_AWS_2:Solo existe con https=false: sin dominio propio no hay certificado ACM (docs/adr/0002) y el ALB solo admite la lista de prefijos de CloudFront
+  #checkov:skip=CKV_AWS_103:Listener HTTP sin TLS que configurar; el listener HTTPS fija la politica
+  count = var.https ? 0 : 1
+
   load_balancer_arn = aws_lb.api.arn
   port              = 80
   protocol          = "HTTP"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.api.arn
+  }
+
+  tags = var.etiquetas_comunes
+}
+
+resource "aws_lb_listener" "https" {
+  count = var.https ? 1 : 0
+
+  load_balancer_arn = aws_lb.api.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.arn_certificado
 
   default_action {
     type             = "forward"
@@ -311,7 +332,7 @@ resource "aws_ecs_service" "api" {
     ignore_changes = [desired_count, task_definition]
   }
 
-  depends_on = [aws_lb_listener.http, terraform_data.red_lista]
+  depends_on = [aws_lb_listener.http, aws_lb_listener.https, terraform_data.red_lista]
 
   tags = var.etiquetas_comunes
 }

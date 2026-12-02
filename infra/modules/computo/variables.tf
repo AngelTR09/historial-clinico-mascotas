@@ -171,3 +171,20 @@ variable "forzar_borrado" {
   description = "Permite que terraform destroy borre el repositorio de imágenes aunque tenga imágenes aunque tenga contenido. Solo true en dev (sin él el destroy falla); en prod siempre false y una política OPA lo impide."
   default     = false
 }
+
+variable "https" {
+  type        = bool
+  description = "El ALB escucha solo en HTTPS (443) con arn_certificado; sin esto, en HTTP (80)."
+  default     = false
+
+  validation {
+    condition     = !var.https || var.arn_certificado != null
+    error_message = "Para escuchar en HTTPS hace falta el certificado regional (arn_certificado)."
+  }
+}
+
+variable "arn_certificado" {
+  type        = string
+  description = "Certificado de ACM, en la región del ALB, del nombre con el que CloudFront le habla."
+  default     = null
+}

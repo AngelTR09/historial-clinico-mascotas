@@ -50,3 +50,53 @@ run "dev_puede_forzar_el_borrado" {
     error_message = "Con forzar_borrado el destroy debe poder borrar con contenido (dev)."
   }
 }
+
+run "sin_dominio_ni_waf_todo_sigue_igual" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudfront_distribution.principal.viewer_certificate[0].cloudfront_default_certificate && length(coalesce(aws_cloudfront_distribution.principal.aliases, [])) == 0 && anytrue([for o in aws_cloudfront_distribution.principal.origin : try(o.custom_origin_config[0].origin_protocol_policy == "http-only" && o.domain_name == var.dns_alb, false)])
+    error_message = "Por defecto: certificado de CloudFront y origen HTTP por el DNS del ALB."
+  }
+}
+
+run "con_dominio_tls_minimo_y_origen_https" {
+  command = plan
+
+  variables {
+    dominio         = "dev.ejemplo.test"
+    arn_certificado = "arn:aws:acm:us-east-1:123456789012:certificate/abc"
+    nombre_origen   = "origen.dev.ejemplo.test"
+    arn_waf         = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/hcm/abc"
+  }
+
+  assert {
+    condition     = toset(aws_cloudfront_distribution.principal.aliases) == toset(["dev.ejemplo.test"]) && aws_cloudfront_distribution.principal.viewer_certificate[0].minimum_protocol_version == "TLSv1.2_2021" && aws_cloudfront_distribution.principal.viewer_certificate[0].ssl_support_method == "sni-only"
+    error_message = "Con dominio propio: alias, certificado de ACM y TLS mínimo."
+  }
+
+  assert {
+    condition     = anytrue([for o in aws_cloudfront_distribution.principal.origin : try(o.custom_origin_config[0].origin_protocol_policy == "https-only" && o.domain_name == "origen.dev.ejemplo.test", false)])
+    error_message = "CloudFront habla con el ALB por HTTPS y por el nombre de su certificado."
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.principal.web_acl_id == var.arn_waf
+    error_message = "El WAF se asocia a la distribución."
+  }
+
+  assert {
+    condition     = one(aws_s3_bucket_cors_configuration.evidencias.cors_rule).allowed_origins == toset(["https://dev.ejemplo.test"]) && output.dominio_publico == "dev.ejemplo.test"
+    error_message = "El bucket de evidencias acepta subidas desde el dominio propio."
+  }
+}
+
+run "rechaza_un_dominio_sin_certificado" {
+  command = plan
+
+  variables {
+    dominio = "dev.ejemplo.test"
+  }
+
+  expect_failures = [var.dominio]
+}

@@ -35,3 +35,8 @@ output "prefijo_recursos" {
   description = "Prefijo de todos los recursos del entorno; los scripts de despliegue lo usan para nombrar secretos y funciones."
   value       = local.prefijo
 }
+
+output "dominio_publico" {
+  description = "Dirección por la que entran las personas (dominio propio o el de CloudFront): contra ella corre la prueba de humo."
+  value       = module.borde.dominio_publico
+}

@@ -81,3 +81,26 @@ variable "servicio_endpoint_correo" {
   description = "Solo si la API privada envía correo directamente: nombre corto del endpoint de SES comprobado en la consola. Vacío con correo_api = \"cola\"."
   default     = ""
 }
+
+variable "dominio" {
+  type        = string
+  description = "Dominio propio de este entorno (qa.<dominio del proyecto>). Vacío: se usa el dominio de CloudFront y el tramo CloudFront-ALB va por HTTP. PENDIENTE: el equipo debe tener el dominio (docs/adr/0002-waf-dominio-y-tls.md)."
+  default     = ""
+
+  validation {
+    condition     = var.dominio == "" || var.id_zona_dns != ""
+    error_message = "Con dominio hay que indicar id_zona_dns (salida del bootstrap)."
+  }
+}
+
+variable "id_zona_dns" {
+  type        = string
+  description = "ID de la zona de Route 53 del proyecto (salida id_zona_dns del bootstrap)."
+  default     = ""
+}
+
+variable "habilitar_waf" {
+  type        = bool
+  description = "Crea el Web ACL en us-east-1 y lo asocia a CloudFront. Cobra por mes y por regla: habilitar con el costo aprobado (docs/adr/0002-waf-dominio-y-tls.md)."
+  default     = false
+}

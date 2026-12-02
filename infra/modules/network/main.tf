@@ -190,10 +190,10 @@ resource "aws_security_group" "endpoints" {
 resource "aws_security_group_rule" "alb_desde_cloudfront" {
   type              = "ingress"
   security_group_id = aws_security_group.alb.id
-  description       = "HTTP desde los origenes de CloudFront (TLS termina en CloudFront)"
+  description       = var.alb_https ? "HTTPS desde los origenes de CloudFront" : "HTTP desde los origenes de CloudFront (TLS termina en CloudFront)"
   protocol          = "tcp"
-  from_port         = 80
-  to_port           = 80
+  from_port         = var.alb_https ? 443 : 80
+  to_port           = var.alb_https ? 443 : 80
   prefix_list_ids   = [data.aws_ec2_managed_prefix_list.cloudfront.id]
 }
 

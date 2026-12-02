@@ -170,7 +170,7 @@ jobs:
             echo "REPOSITORIO_ECR=$(jq -r .url_repositorio_ecr.value <<< "$salidas")"
             echo "BUCKET_WEB=$(jq -r .nombre_bucket_web.value <<< "$salidas")"
             echo "ID_DISTRIBUCION=$(jq -r .id_distribucion.value <<< "$salidas")"
-            echo "DOMINIO=$(jq -r .dominio_cloudfront.value <<< "$salidas")"
+            echo "DOMINIO=$(jq -r .dominio_publico.value <<< "$salidas")"
             # Los recursos llevan el nombre del entorno (por ejemplo hcm-qa-*): los scripts lo reciben de Terraform.
             prefijo=$(jq -r .prefijo_recursos.value <<< "$salidas")
             echo "PREFIJO_SECRETOS=$prefijo"

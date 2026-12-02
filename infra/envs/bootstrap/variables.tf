@@ -60,3 +60,9 @@ variable "entornos_despliegue" {
   description = "Entornos para los que se crea un rol de despliegue. Agregar \"prod\" solo después de la revisión de docs/habilitar-prod.md."
   default     = ["dev", "qa"]
 }
+
+variable "dominio" {
+  type        = string
+  description = "Dominio propio del proyecto. Vacío: no se crea la zona de Route 53 y los entornos usan el dominio de CloudFront. PENDIENTE de que el equipo lo decida y lo registre."
+  default     = ""
+}
