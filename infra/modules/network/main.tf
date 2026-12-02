@@ -24,6 +24,7 @@ locals {
       var.servicio_endpoint_correo,
       var.endpoint_cognito ? "cognito-idp" : "",
       var.endpoint_xray ? "xray" : "",
+      var.endpoint_parametros ? "ssm" : "",
     ]),
   ) : toset([])
   endpoints = setunion(var.endpoints_interfaz, local.endpoints_de_la_api, var.endpoint_textract ? ["textract"] : [])

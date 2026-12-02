@@ -11,6 +11,7 @@ locals {
 
   entorno_trazado = var.trazado_api ? { TRAZADO_ENABLED = "true", TRAZADO_MUESTREO = tostring(var.muestreo_trazas), TRAZADO_SERVICIO = local.nombre_servicio } : {}
   entorno_api     = merge(var.variables_entorno, local.entorno_trazado)
+  secretos_api    = merge(var.secretos_entorno, var.parametros_entorno)
 
   # El colector recibe las trazas por OTLP solo desde la propia tarea y las entrega a X-Ray.
   configuracion_colector = yamlencode({
@@ -102,10 +103,14 @@ resource "aws_iam_role_policy" "ejecucion_secretos" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = var.arns_secretos },
-      { Effect = "Allow", Action = "kms:Decrypt", Resource = var.arn_clave_datos },
-    ]
+    Statement = concat(
+      [
+        { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = var.arns_secretos },
+        { Effect = "Allow", Action = "kms:Decrypt", Resource = var.arn_clave_datos },
+      ],
+      # Solo los parámetros que la tarea recibe como variables.
+      [for parametros in [values(var.parametros_entorno)] : { Effect = "Allow", Action = "ssm:GetParameters", Resource = parametros } if length(parametros) > 0],
+    )
   })
 }
 
@@ -214,7 +219,7 @@ resource "aws_ecs_task_definition" "api" {
     portMappings           = [{ containerPort = 3000, protocol = "tcp" }]
     mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
     environment            = [for nombre, valor in local.entorno_api : { name = nombre, value = valor }]
-    secrets                = [for nombre, arn in var.secretos_entorno : { name = nombre, valueFrom = arn }]
+    secrets                = [for nombre, arn in local.secretos_api : { name = nombre, valueFrom = arn }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {

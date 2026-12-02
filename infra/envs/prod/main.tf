@@ -31,6 +31,7 @@ module "red" {
   alb_https                = var.dominio != ""
   endpoint_cognito         = var.endpoint_cognito && var.autenticacion == "cognito"
   endpoint_xray            = var.trazado_api
+  endpoint_parametros      = var.leer_parametros_ssm
   endpoint_textract        = var.ocr_habilitado
 }
 
@@ -114,10 +115,9 @@ module "computo" {
 
   # config.js arma DATABASE_URL desde DB_* (DB_USER y DB_PASSWORD llegan como secretos) y,
   # con PROVEEDOR=aws, exige el bucket, la tabla, el tema y la cola que se pasan aquí.
-  variables_entorno = {
+  variables_entorno = merge({
     PROVEEDOR               = "aws"
     PORT                    = "3000"
-    OCR_ENABLED             = tostring(var.ocr_habilitado)
     URL_COLA_OCR            = module.mensajeria.urls_colas["ocr"]
     DB_HOST                 = module.datos.direccion_rds
     DB_PORT                 = "5432"
@@ -135,7 +135,8 @@ module "computo" {
     URL_COLA_CORREO         = module.mensajeria.urls_colas["correo"]
     URL_COLA_NORMALIZACION  = module.mensajeria.urls_colas["normalizacion"]
     URL_COLA_PROYECCION     = module.mensajeria.urls_colas["proyeccion"]
-  }
+    # Con leer_parametros_ssm, OCR_ENABLED llega desde Parameter Store (parametros_entorno).
+  }, var.leer_parametros_ssm ? {} : { OCR_ENABLED = tostring(var.ocr_habilitado) })
 
   # JWT_SECRET firma la sesión local (autenticacion = "local") y, siempre, el acceso del veterinario a una
   # mascota (RN 10).
@@ -147,6 +148,7 @@ module "computo" {
     DB_PASSWORD        = "${module.datos.arn_secreto_bd}:password::"
   }
 
+  parametros_entorno   = var.leer_parametros_ssm ? module.seguridad.arns_parametros : {}
   arns_grupos_usuarios = var.autenticacion == "cognito" ? [module.identidad.arn_grupo_usuarios] : []
   trazado_api          = var.trazado_api
   imagen_colector      = var.imagen_colector

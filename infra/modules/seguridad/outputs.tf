@@ -12,3 +12,8 @@ output "nombres_parametros" {
   description = "Nombres de los parámetros de configuración en Parameter Store."
   value       = [for p in aws_ssm_parameter.configuracion : p.name]
 }
+
+output "arns_parametros" {
+  description = "ARN de cada parámetro de configuración, por nombre, para entregárselo a la tarea de ECS como variable de entorno."
+  value       = { for nombre, parametro in aws_ssm_parameter.configuracion : nombre => parametro.arn }
+}

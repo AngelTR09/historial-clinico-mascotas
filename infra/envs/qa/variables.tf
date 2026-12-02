@@ -157,3 +157,9 @@ variable "muestreo_trazas" {
   description = "Proporción de solicitudes de la API que se trazan (0 a 1)."
   default     = 0.1
 }
+
+variable "leer_parametros_ssm" {
+  type        = bool
+  description = "La tarea de la API recibe su configuración no secreta (OCR_ENABLED) desde Parameter Store; con la API privada crea además el endpoint de Systems Manager (docs/coherencia-diagrama.md)."
+  default     = false
+}

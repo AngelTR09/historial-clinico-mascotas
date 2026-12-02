@@ -227,3 +227,14 @@ variable "muestreo_trazas" {
     error_message = "El muestreo va de 0 a 1."
   }
 }
+
+variable "parametros_entorno" {
+  type        = map(string)
+  description = "Configuración que la tarea lee de Parameter Store al arrancar (nombre de la variable => ARN del parámetro). Un nombre no puede estar también en variables_entorno. Cambiar el valor exige un despliegue nuevo de la API."
+  default     = {}
+
+  validation {
+    condition     = length(setintersection(keys(var.parametros_entorno), keys(var.variables_entorno))) == 0
+    error_message = "Una variable llega por variables_entorno o por parametros_entorno, no por las dos."
+  }
+}
