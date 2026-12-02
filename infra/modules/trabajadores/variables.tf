@@ -145,3 +145,14 @@ variable "trazado_xray" {
   description = "Trazado activo de X-Ray en las Lambdas."
   default     = false
 }
+
+variable "runtime_node" {
+  type        = string
+  description = "Runtime de las Lambdas. Node 20 dejó de recibir parches el 30 de abril de 2026 y AWS programa bloquear la creación de funciones con runtimes retirados: los entornos que se crean de cero deben usar una versión vigente."
+  default     = "nodejs22.x"
+
+  validation {
+    condition     = can(regex("^nodejs(22|24)\\.x$", var.runtime_node))
+    error_message = "El runtime debe ser nodejs22.x o nodejs24.x: los anteriores ya no tienen soporte."
+  }
+}

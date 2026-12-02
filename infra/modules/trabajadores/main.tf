@@ -202,7 +202,7 @@ resource "aws_lambda_function" "funcion" {
 
   function_name = "${var.nombre_proyecto}-${replace(each.key, "_", "-")}"
   role          = aws_iam_role.funcion[each.key].arn
-  runtime       = "nodejs20.x"
+  runtime       = var.runtime_node
   handler       = "index.handler"
   architectures = ["x86_64"]
   filename      = "${var.directorio_paquetes}/${each.key}.zip"
