@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client";
 import { PaginaRegistro } from "./register-page";
 
-vi.mock("../../api/client", async (original) => ({ ...(await original()), api: { post: vi.fn() } }));
+vi.mock("../../api/client", async (original) => ({ ...(await original()), api: { post: vi.fn(), get: vi.fn(async () => ({ autenticacion: { proveedor: "local" } })) } }));
 
 function montar() {
     const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });

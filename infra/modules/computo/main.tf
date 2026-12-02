@@ -156,6 +156,12 @@ resource "aws_iam_role_policy" "tarea" {
         Action   = "ses:SendEmail"
         Resource = var.arns_identidades_ses
       }],
+      length(var.arns_grupos_usuarios) == 0 ? [] : [{
+        Sid      = "AsignarGrupoDeCognito"
+        Effect   = "Allow"
+        Action   = "cognito-idp:AdminAddUserToGroup"
+        Resource = var.arns_grupos_usuarios
+      }],
       # Solo si hay temas: un Resource vacío invalidaría la política.
       length(var.arns_temas_sns) == 0 ? [] : [{
         Sid      = "PublicarNotificaciones"

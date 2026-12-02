@@ -25,10 +25,14 @@ export class AdaptadorAutenticacionCognito {
     claves;
     buscarCuenta;
     accesoVeterinario;
-    constructor({ emisor, idCliente, buscarCuenta, accesoVeterinario, claves }) {
-        if (!emisor || !idCliente || !buscarCuenta || !accesoVeterinario) {
-            throw new Error("AdaptadorAutenticacionCognito necesita emisor, idCliente, buscarCuenta y accesoVeterinario");
+    idGrupoUsuarios;
+    agregarAGrupo;
+    constructor({ emisor, idCliente, buscarCuenta, accesoVeterinario, idGrupoUsuarios, agregarAGrupo, claves }) {
+        if (!emisor || !idCliente || !buscarCuenta || !accesoVeterinario || !idGrupoUsuarios || !agregarAGrupo) {
+            throw new Error("AdaptadorAutenticacionCognito necesita emisor, idCliente, buscarCuenta, accesoVeterinario, idGrupoUsuarios y agregarAGrupo");
         }
+        this.idGrupoUsuarios = idGrupoUsuarios;
+        this.agregarAGrupo = agregarAGrupo;
         this.emisor = emisor;
         this.idCliente = idCliente;
         this.buscarCuenta = buscarCuenta;
@@ -53,16 +57,20 @@ export class AdaptadorAutenticacionCognito {
         return payload;
     }
     /** El token de acceso no lleva `aud`: el cliente va en `client_id`. */
-    async #verificarAcceso(token, rol) {
+    async #verificarAcceso(token) {
         const payload = await this.#verificar(token, "access");
-        const grupos = Array.isArray(payload["cognito:groups"]) ? payload["cognito:groups"] : [];
-        if (payload.client_id !== this.idCliente || !grupos.includes(GRUPO_POR_ROL[rol])) {
-            throw new ErrorNoAutorizado("El token no corresponde a esta aplicación o a este rol");
+        if (payload.client_id !== this.idCliente) {
+            throw new ErrorNoAutorizado("El token no corresponde a esta aplicación");
         }
         return payload;
     }
     async #idDeCuenta(token, rol) {
-        const { sub } = await this.#verificarAcceso(token, rol);
+        const payload = await this.#verificarAcceso(token);
+        const grupos = Array.isArray(payload["cognito:groups"]) ? payload["cognito:groups"] : [];
+        if (!grupos.includes(GRUPO_POR_ROL[rol])) {
+            throw new ErrorNoAutorizado("El token no corresponde a este rol");
+        }
+        const { sub } = payload;
         let id;
         try {
             id = await this.buscarCuenta(rol, sub);
@@ -83,17 +91,33 @@ export class AdaptadorAutenticacionCognito {
         return { idVeterinario: await this.#idDeCuenta(token, "veterinario") };
     }
     /**
-     * Para vincular una cuenta: comprueba el token de acceso (con el grupo del rol) y el de identidad, que es el
-     * que trae el correo verificado. Los dos deben ser del mismo usuario.
+     * Para vincular o crear una cuenta: comprueba el token de acceso y el de identidad, que es el que trae el
+     * correo verificado. Los dos deben ser del mismo usuario. Aquí no se exige grupo: un usuario recién
+     * confirmado todavía no tiene ninguno y lo recibe al quedar vinculado (`asignarGrupo`).
      */
-    async verificarIdentidad({ tokenAcceso, tokenIdentidad, rol }) {
-        const acceso = await this.#verificarAcceso(tokenAcceso, rol);
+    async verificarIdentidad({ tokenAcceso, tokenIdentidad }) {
+        const acceso = await this.#verificarAcceso(tokenAcceso);
         const identidad = await this.#verificar(tokenIdentidad, "id", { audience: this.idCliente });
         const verificado = identidad.email_verified === true || identidad.email_verified === "true";
         if (identidad.sub !== acceso.sub || typeof identidad.email !== "string" || !verificado) {
             throw new ErrorNoAutorizado("La identidad no tiene un correo verificado o no coincide con la sesión");
         }
-        return { sub: acceso.sub, correo: identidad.email };
+        const usuario = typeof acceso.username === "string" ? acceso.username : acceso.sub;
+        return { sub: acceso.sub, correo: identidad.email, usuario };
+    }
+    /** Pone al usuario en el grupo de su rol. Solo se llama después de vincularlo a una cuenta de ese rol. */
+    async asignarGrupo({ usuario, rol }) {
+        try {
+            await this.agregarAGrupo(usuario, GRUPO_POR_ROL[rol]);
+        }
+        catch (error) {
+            console.error("[auth] no se pudo asignar el grupo en Cognito:", error.message);
+            throw new ErrorServicioNoDisponible();
+        }
+    }
+    /** Datos públicos que la web necesita para iniciar sesión contra el user pool. */
+    configuracionWeb() {
+        return { proveedor: "cognito", idGrupoUsuarios: this.idGrupoUsuarios, idCliente: this.idCliente };
     }
     async issueOwnerToken() {
         throw new ErrorConflicto("La sesión se inicia con Cognito");

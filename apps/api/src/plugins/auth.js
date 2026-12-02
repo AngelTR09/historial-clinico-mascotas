@@ -1,4 +1,4 @@
-import { ErrorProhibido, ErrorNoAutorizado, ErrorServicioNoDisponible } from "../domain/errors.js";
+import { ErrorConflicto, ErrorProhibido, ErrorNoAutorizado, ErrorServicioNoDisponible } from "../domain/errors.js";
 export function tokenBearer(request) {
     const header = request.headers.authorization;
     if (!header?.startsWith("Bearer ")) {
@@ -12,6 +12,21 @@ export function tokenBearer(request) {
  */
 function errorDeSesion(error) {
     return error instanceof ErrorServicioNoDisponible ? error : new ErrorNoAutorizado("Token inválido o expirado");
+}
+/** La sesión la lleva un proveedor externo (Cognito): la API verifica tokens, pero no inicia sesiones. */
+export function usaSesionExterna(ports) {
+    return typeof ports.autenticacion.verificarIdentidad === "function";
+}
+/**
+ * Cierra las rutas del inicio de sesión propio (alta, código y contraseña) cuando autentica un proveedor externo:
+ * dejarlas abiertas permitiría probar contraseñas o crear cuentas sin un correo comprobado por ese proveedor.
+ */
+export function fabricaExigirSesionLocal(ports) {
+    return async function exigirSesionLocal() {
+        if (usaSesionExterna(ports)) {
+            throw new ErrorConflicto("La sesión se inicia con Cognito");
+        }
+    };
 }
 /** Exige `Authorization: Bearer <token>` de dueño y adjunta `request.idDueno`. */
 export function fabricaExigirDueno(ports) {

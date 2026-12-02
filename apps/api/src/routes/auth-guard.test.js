@@ -11,6 +11,7 @@ import { construirPuertosLocales } from "../container.js";
  * hace fallar este test hasta que alguien la agregue a la lista y justifique por qué.
  */
 const PUBLICAS_A_PROPOSITO = new Map([
+    ["GET /config", "configuración pública que la web necesita antes de tener sesión: qué proveedor autentica"],
     ["GET /health", "sonda de salud del balanceador"],
     ["POST /owners", "alta de cuenta (RF 01): aún no existe sesión"],
     ["POST /vets", "alta de cuenta profesional: nace pendiente de aprobación"],

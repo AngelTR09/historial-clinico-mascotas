@@ -6,6 +6,7 @@ import { esViolacionDeUnicidad } from "../../domain/db-errors.js";
 import { ErrorConflicto } from "../../domain/errors.js";
 import { hashContrasena } from "../../crypto/password.js";
 import { emitirCodigoVerificacion } from "./account-auth.js";
+import { activarConIdentidad } from "./activate-with-identity.js";
 /**
  * RF 01. El documento se toma como lo declara el dueño: no se contrasta
  * con ningún servicio externo. Solo se cifra en la columna y se indexa por
@@ -13,11 +14,14 @@ import { emitirCodigoVerificacion } from "./account-auth.js";
  *
  * La cuenta nace inactiva y NO entrega sesión: queda a la espera del código de 6
  * dígitos que llega al correo (`POST /auth/verify`). El correo es el nombre de usuario.
+ *
+ * Con `identidadCognito` (alta tras confirmar el correo en Cognito) la cuenta nace activa y vinculada, y no se
+ * envía ningún código.
  */
-export async function registrarDueno(ports, input) {
+export async function registrarDueno(ports, input, { identidadCognito } = {}) {
     const hmacDocumento = hmacWithPepper(input.numeroDocumento);
     const [existente] = await db
-        .select({ id: duenos.id, correo: duenos.correo, contrasenaHash: duenos.contrasenaHash })
+        .select({ id: duenos.id, correo: duenos.correo, contrasenaHash: duenos.contrasenaHash, correoVerificadoEn: duenos.correoVerificadoEn })
         .from(duenos)
         .where(eq(duenos.hmacDocumento, hmacDocumento))
         .limit(1);
@@ -25,7 +29,11 @@ export async function registrarDueno(ports, input) {
         // Un veterinario pudo haber registrado a este dueño sin contraseña: la cuenta se reclama
         // con el mismo documento y el mismo correo que dejó el veterinario. El código de 6 dígitos
         // va a ESE correo, así que solo quien tiene el buzón puede activarla.
-        if (!existente.contrasenaHash && existente.correo.toLowerCase() === input.correo.toLowerCase()) {
+        const mismoCorreo = existente.correo.toLowerCase() === input.correo.toLowerCase();
+        if (identidadCognito && mismoCorreo && !existente.correoVerificadoEn) {
+            return activarDuenoConCognito(existente, input, identidadCognito);
+        }
+        if (!identidadCognito && !existente.contrasenaHash && mismoCorreo) {
             return reclamarCuentaSinActivar(ports, existente, input);
         }
         throw new ErrorConflicto("Ya existe una cuenta registrada con este documento");
@@ -49,6 +57,7 @@ export async function registrarDueno(ports, input) {
         telefonoCifrado: input.telefono ? encryptSecret(input.telefono) : null,
         fechaConsentimiento: new Date(),
         contrasenaHash,
+        ...(identidadCognito ? { cognitoSub: identidadCognito.sub, correoVerificadoEn: new Date() } : {}),
     })
         .returning({ id: duenos.id });
     }
@@ -62,8 +71,29 @@ export async function registrarDueno(ports, input) {
     if (!insertado) {
         throw new Error("No se pudo crear el dueño");
     }
+    if (identidadCognito) {
+        return { idDueno: insertado.id, requiereVerificacion: false };
+    }
     await emitirCodigoVerificacion(ports, "dueno", { id: insertado.id, correo: input.correo });
     return { idDueno: insertado.id, requiereVerificacion: true };
+}
+
+/**
+ * Cuenta creada por un veterinario (sin contraseña) o alta propia que quedó a medias, reclamada por quien probó el
+ * correo en Cognito. De la primera se conservan los datos que registró el veterinario, como en el reclamo local;
+ * en la segunda mandan los que se acaban de enviar, porque nadie llegó a usar los anteriores.
+ */
+async function activarDuenoConCognito(existente, input, { sub }) {
+    const propios = existente.contrasenaHash
+        ? { nombres: input.nombres, apellidos: input.apellidos, tipoDocumento: input.tipoDocumento, telefonoCifrado: input.telefono ? encryptSecret(input.telefono) : null }
+        : {};
+    await activarConIdentidad({
+        tabla: duenos,
+        columnaTitular: "idDueno",
+        idCuenta: existente.id,
+        cambios: { ...propios, contrasenaHash: await hashContrasena(input.contrasena), cognitoSub: sub, fechaConsentimiento: new Date() },
+    });
+    return { idDueno: existente.id, requiereVerificacion: false };
 }
 
 /**

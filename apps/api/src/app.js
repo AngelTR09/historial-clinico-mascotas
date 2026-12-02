@@ -5,6 +5,7 @@ import { config } from "./config.js";
 import { rutasAdjuntos } from "./routes/attachments.js";
 import { rutasAutenticacion } from "./routes/auth.js";
 import { rutasCognito } from "./routes/cognito.js";
+import { rutasConfiguracion } from "./routes/config.js";
 import { rutasEventosSalud } from "./routes/health-events.js";
 import { rutasAlmacenamientoLocal } from "./routes/local-storage.js";
 import { rutasDuenos } from "./routes/owners.js";
@@ -16,6 +17,7 @@ import { rutasVistaVeterinario } from "./routes/vet-view.js";
 import { rutasVeterinarios } from "./routes/vets.js";
 import { ErrorDominio } from "./domain/errors.js";
 import { OPCIONES_REDACCION } from "./logging.js";
+import { usaSesionExterna } from "./plugins/auth.js";
 import { registrarLimiteDeSolicitudes } from "./plugins/rate-limit.js";
 export async function buildApp(ports, opciones = {}) {
     const { limiteAutenticacionPorMinuto = config.LIMITE_AUTENTICACION_POR_MINUTO, ahora } = opciones;
@@ -55,6 +57,7 @@ export async function buildApp(ports, opciones = {}) {
         reply.code(500).send({ error: "Error interno" });
     });
     app.get("/health", async () => ({ status: "ok" }));
+    await app.register(rutasConfiguracion, { ports });
     await app.register(rutasAutenticacion, { ports });
     await app.register(rutasDuenos, { ports });
     await app.register(rutasMascotas, { ports });
@@ -66,7 +69,7 @@ export async function buildApp(ports, opciones = {}) {
     await app.register(rutasTransferencias, { ports });
     await app.register(rutasRecordatorios, { ports });
     // Vincular cuentas solo tiene sentido si quien autentica es un proveedor externo (Cognito).
-    if (typeof ports.autenticacion.verificarIdentidad === "function") {
+    if (usaSesionExterna(ports)) {
         await app.register(rutasCognito, { ports });
     }
     // Solo el adaptador local de almacenamiento sirve archivos; en AWS suben y bajan directo a S3.
