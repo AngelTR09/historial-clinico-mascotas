@@ -24,7 +24,8 @@ entorno en `infra/envs/<entorno>/variables.tf`, mediante pull request.
 
 - Un mensaje por lote (hasta 100 mascotas). Cada mascota se crea por separado; repetir el mensaje no las duplica.
 - El correo de resultado sale por la cola `correo`; puede llegar repetido si el lote se reintenta.
-- **Por medir:** que un lote de 100 termine en menos de 60 s (SLO). La función tiene 120 s.
+- SLO: un lote de 100 en menos de 60 s. Una prueba comprueba el trabajador con PostgreSQL local (menos de 1 s);
+  **falta medirlo en AWS**, donde pesan el arranque de la Lambda, la VPC y RDS. La función tiene 120 s.
 
 ## Antes de encenderlos
 
