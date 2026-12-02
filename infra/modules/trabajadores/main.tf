@@ -135,10 +135,18 @@ resource "aws_cloudwatch_log_group" "funcion" {
   tags = var.etiquetas_comunes
 }
 
+data "aws_caller_identity" "limite" {}
+
+locals {
+  # El límite de permisos lo crea el bootstrap; aquí solo se referencia por su ARN. Vacío (por defecto): sin límite.
+  arn_limite_permisos = var.nombre_limite_permisos == "" ? null : "arn:aws:iam::${data.aws_caller_identity.limite.account_id}:policy/${var.nombre_limite_permisos}"
+}
+
 resource "aws_iam_role" "funcion" {
   for_each = local.todas
 
-  name = "${var.nombre_proyecto}-${replace(each.key, "_", "-")}"
+  name                 = "${var.nombre_proyecto}-${replace(each.key, "_", "-")}"
+  permissions_boundary = local.arn_limite_permisos
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"

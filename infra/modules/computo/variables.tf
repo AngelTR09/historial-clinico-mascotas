@@ -238,3 +238,9 @@ variable "parametros_entorno" {
     error_message = "Una variable llega por variables_entorno o por parametros_entorno, no por las dos."
   }
 }
+
+variable "nombre_limite_permisos" {
+  type        = string
+  description = "Política que acota los roles de este módulo (la crea el bootstrap con usar_limite_permisos). Vacío: los roles no llevan límite."
+  default     = ""
+}

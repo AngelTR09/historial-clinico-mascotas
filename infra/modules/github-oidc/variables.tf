@@ -115,3 +115,9 @@ variable "entorno_raiz" {
   description = "Entorno que publica en la raíz del dominio."
   default     = "prod"
 }
+
+variable "usar_limite_permisos" {
+  type        = bool
+  description = "Crea el límite de permisos y obliga al rol de despliegue a ponérselo a cada rol que cree o modifique. Encenderlo junto con nombre_limite_permisos en los entornos (docs/limite-de-permisos.md)."
+  default     = false
+}

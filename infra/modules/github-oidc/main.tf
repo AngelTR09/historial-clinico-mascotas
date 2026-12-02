@@ -45,6 +45,9 @@ locals {
   prefijos_ajenos = { for entorno, datos in local.entornos : entorno => sort([
     for otro in concat(values(local.prefijos), ["${var.nombre_proyecto}-github"]) : otro if startswith(otro, "${datos.prefijo}-")
   ]) }
+
+  arns_roles_despliegue = sort([for e in local.entornos : "arn:aws:iam::${local.cuenta}:role/${e.rol}"])
+  arn_limite_permisos   = "arn:aws:iam::${local.cuenta}:policy/${var.nombre_proyecto}-limite-permisos"
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -148,6 +151,57 @@ resource "aws_iam_role_policy" "plan_estado" {
   })
 }
 
+# Límite de permisos de los roles del proyecto
+
+# Tope de lo que puede llegar a hacer CUALQUIER rol que cree el despliegue (los de la API, las Lambdas
+# y AWS Backup). Un límite de permisos no concede nada: el permiso efectivo de un rol es lo que su
+# propia política permite Y este límite también permite.
+#
+# Cierra la escalada de privilegios del rol de despliegue: como puede crear roles de su prefijo, escribirles
+# políticas en línea y pasarlos a Lambda o ECS, sin este tope podía fabricar un rol con cualquier
+# permiso y ejecutar código con él. Ahora solo puede crear roles que lleven este límite, y el límite
+# no incluye IAM, STS ni ningún servicio ajeno al stack.
+#
+# Los comodines por servicio son deliberados: aquí no otorgan (lo que otorga es la política de cada
+# rol, que nombra su cola, su tabla o su secreto), solo marcan hasta dónde podría llegar una política.
+# aws-iam-no-policy-wildcards: Es un límite de permisos (tope), no una concesión; los comodines por servicio no otorgan acceso por sí mismos.
+#tfsec:ignore:aws-iam-no-policy-wildcards
+resource "aws_iam_policy" "limite_permisos" {
+  count = var.usar_limite_permisos ? 1 : 0
+
+  name        = "${var.nombre_proyecto}-limite-permisos"
+  description = "Tope de los roles del proyecto: servicios del stack en una región, sin IAM ni STS."
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "ServiciosQueUsanLosRolesDelProyecto"
+      Effect = "Allow"
+      Action = [
+        # API y Lambdas
+        "logs:*", "sqs:*", "dynamodb:*", "s3:*", "ses:*", "sns:Publish", "kms:*", "cloudwatch:PutMetricData",
+        "secretsmanager:GetSecretValue", "ssm:GetParameter*",
+        # La tarea de ECS descarga su imagen
+        "ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:BatchCheckLayerAvailability", "ecr:GetDownloadUrlForLayer",
+        # Las Lambdas dentro de la VPC crean su interfaz de red
+        "ec2:CreateNetworkInterface", "ec2:DeleteNetworkInterface", "ec2:AssignPrivateIpAddresses", "ec2:UnassignPrivateIpAddresses", "ec2:Describe*",
+        # AWS Backup respalda y restaura la base
+        "rds:*", "backup:*", "backup-storage:*", "tag:GetResources",
+        # La Lambda de OCR (segundo incremento)
+        "textract:DetectDocumentText",
+        # La API pone a cada usuario en el grupo de su rol (autenticacion = "cognito")
+        "cognito-idp:AdminAddUserToGroup",
+        # Trazado de X-Ray en las Lambdas (trazado_xray) y en la API (trazado_api)
+        "xray:PutTraceSegments", "xray:PutTelemetryRecords",
+      ]
+      Resource  = "*"
+      Condition = { StringEquals = { "aws:RequestedRegion" = var.region } }
+    }]
+  })
+
+  tags = var.etiquetas_comunes
+}
+
 # Roles de despliegue (uno por entorno)
 
 resource "aws_iam_role" "despliegue" {
@@ -192,7 +246,7 @@ resource "aws_iam_policy" "despliegue" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
 
       # El rol de despliegue puede leer y actualizar el estado de su entorno,
       # además de crear y eliminar su archivo de bloqueo.
@@ -265,54 +319,103 @@ resource "aws_iam_policy" "despliegue" {
         Action   = "cloudfront:*"
         Resource = "*"
       },
+      ],
+      # Sin límite de permisos (usar_limite_permisos = false).
+      [for sentencia in [
+        # Los permisos de IAM se aplican a los roles del proyecto.
+        # Solo se pueden adjuntar o quitar las políticas administradas permitidas.
 
-      # Los permisos de IAM se aplican a los roles del proyecto.
-      # Solo se pueden adjuntar o quitar las políticas administradas permitidas.
-
-      {
-        Sid    = "RolesDelProyecto"
-        Effect = "Allow"
-        Action = [
-          "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy",
-          "iam:TagRole", "iam:UntagRole", "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy",
-          "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole", "iam:ListRoleTags",
-        ]
-        Resource = each.value.roles
-      },
-      {
-        Sid       = "AdjuntarSoloPoliticasPermitidas"
-        Effect    = "Allow"
-        Action    = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
-        Resource  = each.value.roles
-        Condition = { ArnEquals = { "iam:PolicyARN" = local.politicas_adjuntables } }
-      },
-      {
-        Sid       = "PasarRolesSoloAEcsLambdaYBackup"
-        Effect    = "Allow"
-        Action    = "iam:PassRole"
-        Resource  = each.value.roles
-        Condition = { StringEquals = { "iam:PassedToService" = ["ecs-tasks.amazonaws.com", "lambda.amazonaws.com", "backup.amazonaws.com"] } }
-      },
-      {
-        Sid      = "RolesVinculadosAServicios"
-        Effect   = "Allow"
-        Action   = "iam:CreateServiceLinkedRole"
-        Resource = "arn:aws:iam::${local.cuenta}:role/aws-service-role/*"
-      },
-      # Entornos aislados: los servicios regionales de arriba no se pueden acotar por nombre en todos
-      # los casos, así que se niega todo lo que lleve la etiqueta Env de otro entorno (prod, por ejemplo).
-      # Todos los recursos llevan Env por default_tags. `bootstrap` se exceptúa: es la clave del estado.
-      {
-        Sid      = "NoTocarOtroEntorno"
-        Effect   = "Deny"
-        Action   = "*"
-        Resource = "*"
-        Condition = {
-          StringNotEquals = { "aws:ResourceTag/Env" = [each.key, "bootstrap"] }
-          Null            = { "aws:ResourceTag/Env" = "false" }
-        }
-      },
-    ]
+        {
+          Sid    = "RolesDelProyecto"
+          Effect = "Allow"
+          Action = [
+            "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy",
+            "iam:TagRole", "iam:UntagRole", "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy",
+            "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole", "iam:ListRoleTags",
+          ]
+          Resource = each.value.roles
+        },
+        {
+          Sid       = "AdjuntarSoloPoliticasPermitidas"
+          Effect    = "Allow"
+          Action    = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+          Resource  = each.value.roles
+          Condition = { ArnEquals = { "iam:PolicyARN" = local.politicas_adjuntables } }
+        },
+      ] : sentencia if !var.usar_limite_permisos],
+      # Con límite: solo se crean o escriben roles que lo lleven.
+      [for sentencia in [
+        {
+          Sid    = "LeerYBorrarRolesDelProyecto"
+          Effect = "Allow"
+          Action = [
+            "iam:GetRole", "iam:DeleteRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy", "iam:TagRole", "iam:UntagRole",
+            "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole", "iam:ListRoleTags",
+          ]
+          Resource = each.value.roles
+        },
+        # Crear un rol o cambiarle una política en línea solo se permite si el rol lleva el límite de permisos.
+        {
+          Sid       = "EscribirRolesSoloConElLimite"
+          Effect    = "Allow"
+          Action    = ["iam:CreateRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:PutRolePermissionsBoundary"]
+          Resource  = each.value.roles
+          Condition = { StringEquals = { "iam:PermissionsBoundary" = local.arn_limite_permisos } }
+        },
+        {
+          Sid      = "AdjuntarSoloPoliticasPermitidas"
+          Effect   = "Allow"
+          Action   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+          Resource = each.value.roles
+          Condition = {
+            ArnEquals    = { "iam:PolicyARN" = local.politicas_adjuntables }
+            StringEquals = { "iam:PermissionsBoundary" = local.arn_limite_permisos }
+          }
+        },
+        # Nadie le quita el límite a un rol del proyecto.
+        {
+          Sid      = "NoQuitarElLimite"
+          Effect   = "Deny"
+          Action   = "iam:DeleteRolePermissionsBoundary"
+          Resource = "*"
+        },
+        # Los roles con los que GitHub entra a AWS quedan fuera de su prefijo, y además se niega
+        # explícitamente: ningún despliegue puede cambiarse a sí mismo, a otro entorno ni al rol de plan. Solo se modifican desde el bootstrap, a mano.
+        {
+          Sid      = "NoTocarLosRolesDeGitHub"
+          Effect   = "Deny"
+          Action   = "iam:*"
+          Resource = concat(["arn:aws:iam::${local.cuenta}:role/${var.nombre_proyecto}-github-*"], local.arns_roles_despliegue)
+        },
+      ] : sentencia if var.usar_limite_permisos],
+      [
+        {
+          Sid       = "PasarRolesSoloAEcsLambdaYBackup"
+          Effect    = "Allow"
+          Action    = "iam:PassRole"
+          Resource  = each.value.roles
+          Condition = { StringEquals = { "iam:PassedToService" = ["ecs-tasks.amazonaws.com", "lambda.amazonaws.com", "backup.amazonaws.com"] } }
+        },
+        {
+          Sid      = "RolesVinculadosAServicios"
+          Effect   = "Allow"
+          Action   = "iam:CreateServiceLinkedRole"
+          Resource = "arn:aws:iam::${local.cuenta}:role/aws-service-role/*"
+        },
+        # Entornos aislados: los servicios regionales de arriba no se pueden acotar por nombre en todos
+        # los casos, así que se niega todo lo que lleve la etiqueta Env de otro entorno (prod, por ejemplo).
+        # Todos los recursos llevan Env por default_tags. `bootstrap` se exceptúa: es la clave del estado.
+        {
+          Sid      = "NoTocarOtroEntorno"
+          Effect   = "Deny"
+          Action   = "*"
+          Resource = "*"
+          Condition = {
+            StringNotEquals = { "aws:ResourceTag/Env" = [each.key, "bootstrap"] }
+            Null            = { "aws:ResourceTag/Env" = "false" }
+          }
+        },
+    ])
   })
 }
 

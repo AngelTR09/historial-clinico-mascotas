@@ -55,10 +55,9 @@ sigue leyendo una persona.
 Comparten la cuenta de AWS, el bucket de estado (con claves distintas), el proveedor OIDC y el rol de solo lectura
 del plan. Cada rol de despliegue tiene negado lo etiquetado con el `Env` de otro entorno.
 
-**Límite conocido del aislamiento:** cada rol de despliegue puede crear roles `hcm-<entorno>-*` y escribirles
-políticas sin un límite de permisos. Un pipeline comprometido podría crear con eso un rol más amplio que el suyo. La
-separación protege de errores y de configuraciones cruzadas, no de un atacante con control del workflow. Cerrarlo
-requiere un *permissions boundary* obligatorio, que queda pendiente.
+**Límite conocido del aislamiento:** sin *permissions boundary*, un pipeline comprometido podría crear dentro de su
+prefijo un rol más amplio que el suyo. La separación protege de errores y de configuraciones cruzadas, no de un
+atacante con control del workflow. El límite está preparado y **apagado** (`docs/limite-de-permisos.md`).
 
 `dev` conserva el prefijo `hcm` para no reemplazar sus recursos (`docs/migracion-dev.md`). Como `hcm-*` también
 abarca los nombres de qa, de prod y de los roles de GitHub, el rol de dev los tiene negados expresamente.

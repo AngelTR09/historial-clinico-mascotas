@@ -386,3 +386,60 @@ run "us_east_1_solo_para_certificados_y_waf" {
     error_message = "Una política administrada de IAM no puede pasar de 6144 caracteres."
   }
 }
+
+run "sin_limite_de_permisos_por_defecto" {
+  command = plan
+
+  variables {
+    entornos_despliegue = ["dev", "qa", "prod"]
+  }
+
+  assert {
+    condition     = length(aws_iam_policy.limite_permisos) == 0 && !strcontains(aws_iam_policy.despliegue["dev"].policy, "PermissionsBoundary")
+    error_message = "Apagado, no se crea el límite ni se exige en el despliegue."
+  }
+
+  assert {
+    condition     = contains([for s in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement : s.Sid], "RolesDelProyecto")
+    error_message = "Apagado, la política de roles es la de siempre."
+  }
+}
+
+run "con_el_limite_solo_se_escriben_roles_que_lo_lleven" {
+  command = plan
+
+  variables {
+    entornos_despliegue  = ["dev", "qa", "prod"]
+    usar_limite_permisos = true
+  }
+
+  assert {
+    condition = alltrue([for politica in aws_iam_policy.despliegue : alltrue([
+      for s in jsondecode(politica.policy).Statement : try(s.Condition.StringEquals["iam:PermissionsBoundary"], "") == "arn:aws:iam::123456789012:policy/hcm-limite-permisos"
+      if s.Effect == "Allow" && length(setintersection(toset(flatten([s.Action])), toset(["iam:CreateRole", "iam:PutRolePolicy", "iam:AttachRolePolicy", "iam:PutRolePermissionsBoundary", "iam:DeleteRolePolicy"]))) > 0
+    ])])
+    error_message = "Toda sentencia que crea o escribe roles exige el límite."
+  }
+
+  assert {
+    condition = alltrue([for politica in aws_iam_policy.despliegue : length([
+      for s in jsondecode(politica.policy).Statement : s if s.Effect == "Deny" && contains(["NoQuitarElLimite", "NoTocarLosRolesDeGitHub"], s.Sid)
+    ]) == 2])
+    error_message = "El despliegue no puede quitar el límite ni tocar los roles de GitHub."
+  }
+
+  assert {
+    condition     = !contains([for s in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement : s.Sid], "RolesDelProyecto")
+    error_message = "Con el límite no queda ninguna sentencia que escriba roles sin exigirlo."
+  }
+
+  assert {
+    condition     = alltrue([for a in jsondecode(aws_iam_policy.limite_permisos[0].policy).Statement[0].Action : !startswith(a, "iam:") && !startswith(a, "sts:") && a != "*"])
+    error_message = "El límite no incluye IAM, STS ni todo."
+  }
+
+  assert {
+    condition     = alltrue([for politica in aws_iam_policy.despliegue : length(politica.policy) < 6144]) && length(aws_iam_policy.limite_permisos[0].policy) < 6144
+    error_message = "Una política administrada de IAM no puede pasar de 6144 caracteres."
+  }
+}

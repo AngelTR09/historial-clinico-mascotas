@@ -157,3 +157,30 @@ run "rechaza_https_sin_certificado" {
 
   expect_failures = [var.https]
 }
+
+run "los_roles_no_llevan_limite_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = aws_iam_role.tarea.permissions_boundary == null && aws_iam_role.ejecucion.permissions_boundary == null
+    error_message = "Sin nombre_limite_permisos los roles quedan como estaban."
+  }
+}
+
+run "con_limite_los_dos_roles_lo_llevan" {
+  command = plan
+
+  override_data {
+    target = data.aws_caller_identity.limite
+    values = { account_id = "123456789012" }
+  }
+
+  variables {
+    nombre_limite_permisos = "hcm-limite-permisos"
+  }
+
+  assert {
+    condition     = endswith(aws_iam_role.tarea.permissions_boundary, ":policy/hcm-limite-permisos") && endswith(aws_iam_role.ejecucion.permissions_boundary, ":policy/hcm-limite-permisos")
+    error_message = "Los roles de la tarea y de ejecución llevan el límite."
+  }
+}

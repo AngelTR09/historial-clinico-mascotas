@@ -46,8 +46,16 @@ resource "aws_backup_plan" "principal" {
   tags = var.etiquetas_comunes
 }
 
+data "aws_caller_identity" "limite" {}
+
+locals {
+  # El límite de permisos lo crea el bootstrap; aquí solo se referencia por su ARN. Vacío (por defecto): sin límite.
+  arn_limite_permisos = var.nombre_limite_permisos == "" ? null : "arn:aws:iam::${data.aws_caller_identity.limite.account_id}:policy/${var.nombre_limite_permisos}"
+}
+
 resource "aws_iam_role" "respaldo" {
-  name = "${var.nombre_proyecto}-aws-backup"
+  name                 = "${var.nombre_proyecto}-aws-backup"
+  permissions_boundary = local.arn_limite_permisos
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"

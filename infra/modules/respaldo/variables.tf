@@ -36,3 +36,9 @@ variable "forzar_borrado" {
   description = "Permite que terraform destroy borre la bóveda aunque tenga puntos de recuperación aunque tenga contenido. Solo true en dev (sin él el destroy falla); en prod siempre false y una política OPA lo impide."
   default     = false
 }
+
+variable "nombre_limite_permisos" {
+  type        = string
+  description = "Política que acota los roles de este módulo (la crea el bootstrap con usar_limite_permisos). Vacío: los roles no llevan límite."
+  default     = ""
+}
