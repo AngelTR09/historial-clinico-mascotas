@@ -40,3 +40,8 @@ output "dominio_publico" {
   description = "Dirección por la que entran las personas (dominio propio o el de CloudFront): contra ella corre la prueba de humo."
   value       = module.borde.dominio_publico
 }
+
+output "funciones_lambda" {
+  description = "Funciones desplegadas: las que el despliegue debe actualizar."
+  value       = keys(module.trabajadores.nombres_funciones)
+}

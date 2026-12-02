@@ -99,3 +99,20 @@ variable "correo_por_cola" {
   description = "El notificador consume además la cola `correo`, que la API llena cuando CORREO_CANAL=cola."
   default     = false
 }
+
+variable "carga_masiva_habilitada" {
+  type        = bool
+  description = "Crea la Lambda carga-masiva (segundo incremento)."
+  default     = false
+
+  validation {
+    condition     = !var.carga_masiva_habilitada || var.arn_secreto_pepper != ""
+    error_message = "La carga masiva audita cada mascota: necesita arn_secreto_pepper."
+  }
+}
+
+variable "arn_secreto_pepper" {
+  type        = string
+  description = "ARN del secreto doc-hmac-pepper, con el que se guarda la IP de la auditoría."
+  default     = ""
+}

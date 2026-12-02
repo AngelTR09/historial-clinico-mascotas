@@ -127,6 +127,8 @@ module "computo" {
     CORREO_REMITENTE        = var.correo_remitente
     CORREO_CANAL            = var.correo_api == "cola" ? "cola" : "ses"
     PROVEEDOR_AUTENTICACION = var.autenticacion
+    CARGA_MASIVA_ENABLED    = tostring(var.carga_masiva_habilitada)
+    URL_COLA_CARGA_MASIVA   = module.mensajeria.urls_colas["carga-masiva"]
     URL_COLA_CORREO         = module.mensajeria.urls_colas["correo"]
     URL_COLA_NORMALIZACION  = module.mensajeria.urls_colas["normalizacion"]
     URL_COLA_PROYECCION     = module.mensajeria.urls_colas["proyeccion"]
@@ -218,6 +220,8 @@ module "trabajadores" {
   arns_identidades_ses        = module.mensajeria.arns_identidades_ses
   correo_remitente            = var.correo_remitente
   correo_por_cola             = var.correo_api == "cola"
+  carga_masiva_habilitada     = var.carga_masiva_habilitada
+  arn_secreto_pepper          = module.seguridad.arns_secretos_api["doc-hmac-pepper"]
 }
 
 module "observabilidad" {

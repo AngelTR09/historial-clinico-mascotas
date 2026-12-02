@@ -46,6 +46,12 @@ export const esquemaEntorno = z
     // notificador, para una subred privada sin NAT ni endpoint de SES).
     CORREO_CANAL: z.enum(["ses", "cola"]).default("ses"),
     URL_COLA_CORREO: z.string().url().optional(),
+    // Carga masiva de albergues en AWS: apagada, `POST /pets/bulk` responde 503.
+    CARGA_MASIVA_ENABLED: z
+        .string()
+        .default("false")
+        .transform((v) => v === "true"),
+    URL_COLA_CARGA_MASIVA: z.string().url().optional(),
     // Quién autentica en AWS: "local" (JWT firmado por la API) o "cognito" (tokens del user pool).
     PROVEEDOR_AUTENTICACION: z.enum(["local", "cognito"]).default("local"),
     // Emisor del user pool. Terraform entrega `cognito-idp.<región>.amazonaws.com/<pool>`, sin esquema.
@@ -83,6 +89,9 @@ export const esquemaEntorno = z
             if (!datos[clave]) {
                 contexto.addIssue({ code: "custom", path: [clave], message: `${clave} es obligatoria con PROVEEDOR=aws` });
             }
+        }
+        if (datos.CARGA_MASIVA_ENABLED && !datos.URL_COLA_CARGA_MASIVA) {
+            contexto.addIssue({ code: "custom", path: ["URL_COLA_CARGA_MASIVA"], message: "URL_COLA_CARGA_MASIVA es obligatoria con CARGA_MASIVA_ENABLED=true" });
         }
         if (datos.PROVEEDOR_AUTENTICACION === "cognito") {
             for (const clave of ["COGNITO_EMISOR", "COGNITO_CLIENTE"]) {

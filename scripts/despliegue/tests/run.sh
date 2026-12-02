@@ -441,6 +441,30 @@ t_lambdas_actualizan_las_cuatro() {
   done
 }
 
+t_lambdas_actualizan_solo_las_desplegadas() {
+  set -e
+  FUNCIONES="proyector notificador carga-masiva" PREFIJO_FUNCIONES=hcm-dev bash "$scripts/actualizar-lambdas.sh" > /dev/null
+  [[ $(grep -c "lambda update-function-code" "$BITACORA") -eq 3 ]]
+  grep -q "update-function-code.*--function-name hcm-dev-carga-masiva.*fileb://workers/dist/carga-masiva.zip" "$BITACORA"
+}
+
+# Si una lista olvida una función, el plan o el despliegue fallan por un .zip inexistente.
+t_las_listas_de_funciones_coinciden() {
+  set -e
+  local raiz="$scripts_abs/../.." empaquetadas terraform f
+  empaquetadas=$(sed -n 's/^const FUNCIONES = \[\(.*\)\];$/\1/p' "$raiz/apps/api/scripts/empaquetar-trabajadores.js" | tr -d '",' | tr ' ' '\n' | sort)
+  [[ -n "$empaquetadas" ]]
+  for f in "$raiz"/.github/workflows/*.yml; do
+    if grep -q "for f in proyector" "$f"; then
+      [[ "$(sed -n 's/^ *for f in \(proyector.*\); do$/\1/p' "$f" | tr ' ' '\n' | sort)" == "$empaquetadas" ]]
+    fi
+  done
+  # Cada función del módulo trabajadores tiene su punto de entrada y se empaqueta.
+  terraform=$(sed -n 's/^    "\{0,1\}\([a-z][a-z-]*\)"\{0,1\} = {$/\1/p' "$raiz/infra/modules/trabajadores/main.tf" | sort)
+  [[ "$terraform" == "$empaquetadas" ]]
+  for f in $empaquetadas; do [[ -f "$raiz/apps/api/src/lambdas/$f.js" ]]; done
+}
+
 t_web_se_compila_con_api_relativa_y_se_invalida_la_cache() {
   set -e
   BUCKET_WEB=hcm-web-1 ID_DISTRIBUCION=E1ABC bash "$scripts/publicar-web.sh" > /dev/null
@@ -494,6 +518,8 @@ caso "migración en red privada sin IP pública" t_migracion_en_red_privada_sin_
 caso "migración con código distinto de 0 falla" t_migracion_con_codigo_distinto_de_cero_falla
 caso "migración sin tarea falla" t_migracion_sin_tarea_falla
 caso "las cuatro Lambdas se actualizan" t_lambdas_actualizan_las_cuatro
+caso "se actualizan solo las Lambdas desplegadas" t_lambdas_actualizan_solo_las_desplegadas
+caso "las listas de funciones coinciden" t_las_listas_de_funciones_coinciden
 caso "la web usa /api y se invalida la caché" t_web_se_compila_con_api_relativa_y_se_invalida_la_cache
 caso "prueba de humo correcta" t_humo_correcto
 caso "prueba de humo falla si la API no responde" t_humo_falla_si_la_api_no_responde

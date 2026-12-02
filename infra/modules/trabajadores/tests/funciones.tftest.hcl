@@ -124,3 +124,54 @@ run "con_correo_por_cola_el_notificador_la_consume_sin_esperar" {
     error_message = "El notificador necesita permiso para consumir la cola de correo."
   }
 }
+
+run "sin_habilitarla_no_existe_la_carga_masiva" {
+  command = plan
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.funcion), "carga-masiva")
+    error_message = "La carga masiva es del segundo incremento: apagada por defecto."
+  }
+}
+
+run "con_carga_masiva_hay_funcion_en_la_vpc_y_el_correo_sale_por_cola" {
+  command = apply
+
+  variables {
+    carga_masiva_habilitada = true
+    arn_secreto_pepper      = "arn:aws:secretsmanager:us-east-1:123456789012:secret:hcm/doc-hmac-pepper-abc123"
+    arns_colas = {
+      proyeccion     = "arn:aws:sqs:us-east-1:123456789012:hcm-proyeccion"
+      normalizacion  = "arn:aws:sqs:us-east-1:123456789012:hcm-normalizacion"
+      recordatorios  = "arn:aws:sqs:us-east-1:123456789012:hcm-recordatorios"
+      correo         = "arn:aws:sqs:us-east-1:123456789012:hcm-correo"
+      "carga-masiva" = "arn:aws:sqs:us-east-1:123456789012:hcm-carga-masiva"
+    }
+    urls_colas = {
+      proyeccion    = "https://sqs.us-east-1.amazonaws.com/123456789012/hcm-proyeccion"
+      normalizacion = "https://sqs.us-east-1.amazonaws.com/123456789012/hcm-normalizacion"
+      recordatorios = "https://sqs.us-east-1.amazonaws.com/123456789012/hcm-recordatorios"
+      correo        = "https://sqs.us-east-1.amazonaws.com/123456789012/hcm-correo"
+    }
+  }
+
+  assert {
+    condition     = length(aws_lambda_function.funcion["carga-masiva"].vpc_config) == 1 && aws_lambda_function.funcion["carga-masiva"].timeout == 120
+    error_message = "La carga masiva corre en la VPC con tiempo para el lote."
+  }
+
+  assert {
+    condition     = aws_lambda_event_source_mapping.cola["carga-masiva"].batch_size == 1 && aws_lambda_event_source_mapping.cola["carga-masiva"].scaling_config[0].maximum_concurrency == 2
+    error_message = "Un lote por invocación y concurrencia acotada para proteger a RDS."
+  }
+
+  assert {
+    condition     = length(aws_lambda_event_source_mapping.correo) == 1
+    error_message = "El correo de la carga masiva sale por la cola: el notificador debe consumirla."
+  }
+
+  assert {
+    condition     = strcontains(aws_iam_role_policy.funcion["carga-masiva"].policy, var.arn_secreto_pepper) && !strcontains(aws_iam_role_policy.funcion["carga-masiva"].policy, "ses:") && !strcontains(aws_iam_role_policy.funcion["carga-masiva"].policy, "dynamodb:")
+    error_message = "Mínimo privilegio: lee sus dos secretos y encola; no envía correo ni toca DynamoDB."
+  }
+}

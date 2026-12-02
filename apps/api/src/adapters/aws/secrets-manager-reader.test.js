@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leerSecretoJson } from "./secrets-manager-reader.js";
+import { leerSecretoJson, leerSecretoTexto } from "./secrets-manager-reader.js";
 
 describe("leerSecretoJson", () => {
     it("pide el secreto por su ARN y devuelve el JSON ya interpretado", async () => {
@@ -11,5 +11,11 @@ describe("leerSecretoJson", () => {
 
     it("falla si el secreto no trae texto (por ejemplo, uno binario)", async () => {
         await expect(leerSecretoJson("arn", { send: async () => ({}) })).rejects.toThrow(/valor de texto/);
+    });
+});
+
+describe("leerSecretoTexto", () => {
+    it("devuelve el valor tal cual, sin interpretarlo", async () => {
+        expect(await leerSecretoTexto("arn", { send: async () => ({ SecretString: "a1b2c3" }) })).toBe("a1b2c3");
     });
 });

@@ -1,4 +1,4 @@
-// Empaqueta las cuatro Lambdas de `src/lambdas/` en `<raíz>/workers/dist/<nombre>.zip`, que es lo que
+// Empaqueta las Lambdas de `src/lambdas/` en `<raíz>/workers/dist/<nombre>.zip`, que es lo que
 // espera el módulo de Terraform `trabajadores` (`directorio_paquetes`). Cada zip lleva un único
 // `index.mjs` con todo el código y sus dependencias adentro (la Lambda no instala nada).
 //   pnpm --filter @hcm/api trabajadores:empaquetar [carpeta-de-salida]
@@ -7,7 +7,9 @@ import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
 
-const FUNCIONES = ["proyector", "normalizador", "recordatorios", "notificador"];
+// Se empaquetan todas, también las opcionales: Terraform decide cuáles crea. La misma lista está en los
+// paquetes vacíos de los workflows; scripts/despliegue/tests/run.sh comprueba que coincidan.
+const FUNCIONES = ["proyector", "normalizador", "recordatorios", "notificador", "carga-masiva"];
 const raizApi = path.resolve(import.meta.dirname, "..");
 const salida = path.resolve(process.argv[2] ?? path.join(raizApi, "../../workers/dist"));
 

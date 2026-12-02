@@ -33,7 +33,7 @@ function construirAutenticacion() {
 export function construirPuertosAws() {
     const almacenamiento = new AdaptadorAlmacenamientoS3({ bucket: config.BUCKET_EVIDENCIAS });
     const cola = new AdaptadorColaSqs({
-        urls: { normalizer: config.URL_COLA_NORMALIZACION, projector: config.URL_COLA_PROYECCION, [TEMA_CORREO]: config.URL_COLA_CORREO },
+        urls: { normalizer: config.URL_COLA_NORMALIZACION, projector: config.URL_COLA_PROYECCION, [TEMA_CORREO]: config.URL_COLA_CORREO, "bulk-pet-upload": config.URL_COLA_CARGA_MASIVA },
         temasOmitidos: ["ocr"],
     });
     return {

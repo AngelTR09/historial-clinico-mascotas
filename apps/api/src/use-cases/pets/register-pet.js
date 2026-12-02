@@ -17,14 +17,18 @@ function tokenQrAleatorio() {
  * cliente (RN 1: el QR es un token opaco separado del código
  * identificador). Reintenta ante una colisión improbable del código
  * público de 9 dígitos.
+ *
+ * Quien necesita esperar la proyección (una Lambda) pasa `proyectar: false` y la pide por su cuenta.
  */
-export async function registrarMascota(ports, idDueno, input) {
+export async function registrarMascota(ports, idDueno, input, { proyectar = true, id } = {}) {
     let ultimoError;
     for (let intento = 0; intento < MAX_INTENTOS_CODIGO; intento++) {
         try {
             const [insertada] = await db
                 .insert(mascotas)
                 .values({
+                // Solo lo fija quien necesita reintentar sin duplicar (carga masiva); si no, lo genera la base.
+                ...(id ? { id } : {}),
                 idDueno,
                 codigoPublico: codigoPublicoAleatorio(),
                 tokenQr: tokenQrAleatorio(),
@@ -40,7 +44,9 @@ export async function registrarMascota(ports, idDueno, input) {
             if (!insertada) {
                 throw new Error("No se pudo crear la mascota");
             }
-            solicitarProyeccionPerfilPublico(ports, insertada.id);
+            if (proyectar) {
+                solicitarProyeccionPerfilPublico(ports, insertada.id);
+            }
             return {
                 id: insertada.id,
                 idDueno: insertada.idDueno,

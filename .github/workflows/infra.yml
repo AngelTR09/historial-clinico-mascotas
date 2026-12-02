@@ -61,7 +61,7 @@ jobs:
         run: |
           mkdir -p workers/dist
           echo "exports.handler = async () => {};" > /tmp/index.js
-          for f in proyector normalizador recordatorios notificador; do
+          for f in proyector normalizador recordatorios notificador carga-masiva; do
             zip -j "workers/dist/$f.zip" /tmp/index.js
           done
 
