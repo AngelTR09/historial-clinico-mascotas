@@ -20,7 +20,11 @@ locals {
   # CloudWatch Logs; SQS y Secrets Manager ya están en la lista base.
   endpoints_de_la_api = var.api_privada ? setunion(
     ["ecr.api", "ecr.dkr", "logs", "secretsmanager", "sqs"],
-    compact([var.servicio_endpoint_correo, var.endpoint_cognito ? "cognito-idp" : ""]),
+    compact([
+      var.servicio_endpoint_correo,
+      var.endpoint_cognito ? "cognito-idp" : "",
+      var.endpoint_xray ? "xray" : "",
+    ]),
   ) : toset([])
   endpoints = setunion(var.endpoints_interfaz, local.endpoints_de_la_api, var.endpoint_textract ? ["textract"] : [])
 }

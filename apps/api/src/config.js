@@ -30,6 +30,15 @@ export const esquemaEntorno = z
         .string()
         .default("false")
         .transform((v) => v === "true"),
+    // Trazado de la API (X-Ray): apagado por defecto. El destino es el colector que corre junto a la API.
+    TRAZADO_ENABLED: z
+        .string()
+        .default("false")
+        .transform((v) => v === "true"),
+    TRAZADO_DESTINO: z.string().url().default("http://127.0.0.1:4318/v1/traces"),
+    // Proporción de solicitudes que se trazan (0 a 1). X-Ray cobra por traza.
+    TRAZADO_MUESTREO: z.coerce.number().min(0).max(1).default(0.1),
+    TRAZADO_SERVICIO: z.string().min(1).default("hcm-api"),
     PORT: z.coerce.number().int().positive().default(3000),
     API_PUBLIC_URL: z.string().url().optional(),
     // "local" (cola en memoria, carpeta ./storage, Postgres) o "aws" (SQS, S3, SES, DynamoDB).

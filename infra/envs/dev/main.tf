@@ -30,6 +30,7 @@ module "red" {
   servicio_endpoint_correo = var.servicio_endpoint_correo
   alb_https                = var.dominio != ""
   endpoint_cognito         = var.endpoint_cognito && var.autenticacion == "cognito"
+  endpoint_xray            = var.trazado_api
   endpoint_textract        = var.ocr_habilitado
 }
 
@@ -150,6 +151,9 @@ module "computo" {
   }
 
   arns_grupos_usuarios = var.autenticacion == "cognito" ? [module.identidad.arn_grupo_usuarios] : []
+  trazado_api          = var.trazado_api
+  imagen_colector      = var.imagen_colector
+  muestreo_trazas      = var.muestreo_trazas
 }
 
 module "borde" {

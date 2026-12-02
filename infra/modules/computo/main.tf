@@ -8,6 +8,17 @@ data "aws_region" "actual" {}
 locals {
   nombre_servicio = "${var.nombre_proyecto}-api"
   registro_imagen = aws_ecr_repository.api.repository_url
+
+  entorno_trazado = var.trazado_api ? { TRAZADO_ENABLED = "true", TRAZADO_MUESTREO = tostring(var.muestreo_trazas), TRAZADO_SERVICIO = local.nombre_servicio } : {}
+  entorno_api     = merge(var.variables_entorno, local.entorno_trazado)
+
+  # El colector recibe las trazas por OTLP solo desde la propia tarea y las entrega a X-Ray.
+  configuracion_colector = yamlencode({
+    receivers  = { otlp = { protocols = { http = { endpoint = "127.0.0.1:4318" } } } }
+    processors = { batch = {} }
+    exporters  = { awsxray = { region = data.aws_region.actual.name } }
+    service    = { pipelines = { traces = { receivers = ["otlp"], processors = ["batch"], exporters = ["awsxray"] } } }
+  })
 }
 
 # ECR
@@ -162,6 +173,8 @@ resource "aws_iam_role_policy" "tarea" {
         Action   = "cognito-idp:AdminAddUserToGroup"
         Resource = var.arns_grupos_usuarios
       }],
+      # X-Ray no admite acotar por recurso: las dos acciones solo permiten escribir trazas.
+      [for sentencia in [{ Sid = "EscribirTrazas", Effect = "Allow", Action = ["xray:PutTraceSegments", "xray:PutTelemetryRecords"], Resource = "*" }] : sentencia if var.trazado_api],
       # Solo si hay temas: un Resource vacío invalidaría la política.
       length(var.arns_temas_sns) == 0 ? [] : [{
         Sid      = "PublicarNotificaciones"
@@ -193,14 +206,14 @@ resource "aws_ecs_task_definition" "api" {
     name = "tmp"
   }
 
-  container_definitions = jsonencode([{
+  container_definitions = jsonencode(concat([{
     name                   = "api"
     image                  = "${local.registro_imagen}:${var.etiqueta_imagen}"
     essential              = true
     readonlyRootFilesystem = true
     portMappings           = [{ containerPort = 3000, protocol = "tcp" }]
     mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
-    environment            = [for nombre, valor in var.variables_entorno : { name = nombre, value = valor }]
+    environment            = [for nombre, valor in local.entorno_api : { name = nombre, value = valor }]
     secrets                = [for nombre, arn in var.secretos_entorno : { name = nombre, valueFrom = arn }]
     logConfiguration = {
       logDriver = "awslogs"
@@ -210,7 +223,25 @@ resource "aws_ecs_task_definition" "api" {
         awslogs-stream-prefix = "api"
       }
     }
-  }])
+    }],
+    # No esencial: si el colector falla, la API sigue atendiendo y solo se pierden trazas.
+    [for colector in [{
+      name                   = "colector-trazas"
+      image                  = var.imagen_colector
+      essential              = false
+      readonlyRootFilesystem = true
+      mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
+      environment            = [{ name = "AOT_CONFIG_CONTENT", value = local.configuracion_colector }]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.api.name
+          awslogs-region        = data.aws_region.actual.name
+          awslogs-stream-prefix = "colector"
+        }
+      }
+    }] : colector if var.trazado_api],
+  ))
 
   tags = var.etiquetas_comunes
 }

@@ -199,3 +199,31 @@ run "el_endpoint_de_textract_solo_con_ocr" {
     error_message = "Con OCR la VPC necesita además el endpoint de Textract."
   }
 }
+
+run "trazado_privado_agrega_el_endpoint_de_xray" {
+  command = plan
+
+  variables {
+    api_privada     = true
+    correo_por_cola = true
+    endpoint_xray   = true
+  }
+
+  assert {
+    condition     = contains(keys(aws_vpc_endpoint.interfaz), "xray")
+    error_message = "Sin NAT, la tarea privada llega a X-Ray por su endpoint."
+  }
+}
+
+run "con_la_api_publica_no_se_paga_el_endpoint_de_xray" {
+  command = plan
+
+  variables {
+    endpoint_xray = true
+  }
+
+  assert {
+    condition     = !contains(keys(aws_vpc_endpoint.interfaz), "xray")
+    error_message = "Las tareas públicas llegan por internet: no se crea un endpoint que cobra por hora."
+  }
+}

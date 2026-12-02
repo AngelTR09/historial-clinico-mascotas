@@ -19,8 +19,9 @@ import { ErrorDominio } from "./domain/errors.js";
 import { OPCIONES_REDACCION } from "./logging.js";
 import { usaSesionExterna } from "./plugins/auth.js";
 import { registrarLimiteDeSolicitudes } from "./plugins/rate-limit.js";
+import { registrarTrazado } from "./plugins/trazado.js";
 export async function buildApp(ports, opciones = {}) {
-    const { limiteAutenticacionPorMinuto = config.LIMITE_AUTENTICACION_POR_MINUTO, ahora } = opciones;
+    const { limiteAutenticacionPorMinuto = config.LIMITE_AUTENTICACION_POR_MINUTO, ahora, trazador } = opciones;
     const app = Fastify({
         // Tras CloudFront y el ALB la IP real viaja en X-Forwarded-For; sin esto el límite y la auditoría verían
         // siempre la IP del balanceador. Solo se confía en AWS, donde el ALB únicamente acepta a CloudFront.
@@ -40,6 +41,10 @@ export async function buildApp(ports, opciones = {}) {
     });
     app.decorate("rutasRegistradas", rutasRegistradas);
     await app.register(cors, { origin: true });
+    // Antes del límite de solicitudes, para que un 429 también quede trazado.
+    if (trazador) {
+        registrarTrazado(app, { trazador });
+    }
     registrarLimiteDeSolicitudes(app, { maximoPorMinuto: limiteAutenticacionPorMinuto, ahora });
     app.addContentTypeParser("*", { parseAs: "buffer" }, (_request, payload, done) => {
         done(null, payload);

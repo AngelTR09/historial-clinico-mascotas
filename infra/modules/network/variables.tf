@@ -83,3 +83,9 @@ variable "endpoint_textract" {
   description = "Endpoint de interfaz de Textract para la Lambda ocr, que corre en la VPC sin NAT. Cobra por hora y por zona."
   default     = false
 }
+
+variable "endpoint_xray" {
+  type        = bool
+  description = "Endpoint de interfaz de X-Ray para el colector de la API privada (trazado_api). Cobra por hora y por zona."
+  default     = false
+}

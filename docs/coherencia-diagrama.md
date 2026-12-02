@@ -10,4 +10,4 @@ Lo que hay que corregir en el diagrama (o decidir) para que coincida con el repo
 | WAF, Route 53, ACM | Preparados y apagados hasta tener dominio y costo aprobado (`docs/adr/0002`). | WAF asociado a CloudFront; en gris mientras no se habiliten, si el alcance los mantiene diferidos. |
 | ECS en subred privada | Preparado y apagado hasta aprobar el costo (`docs/adr/0001`). | Dibujarlo privado solo cuando se habilite. |
 | API valida sesión con Cognito | Implementado en web, API y Terraform; apagado y sin probar contra un user pool real (`docs/adr/0003`). | En gris hasta encenderlo y probarlo. |
-| CloudTrail y X-Ray | CloudTrail preparado en el bootstrap; X-Ray solo en las Lambdas. Ambos apagados (`docs/adr/0004`). | En gris; si no se van a usar, quitar X-Ray de ECS. |
+| CloudTrail y X-Ray | CloudTrail en el bootstrap; X-Ray en las Lambdas y en la API (colector). Todo apagado (`docs/adr/0004`). | En gris; si no se van a usar, quitarlos. |
