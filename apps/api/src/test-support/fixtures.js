@@ -6,38 +6,49 @@ import { registroAuditoria, eventosSalud, duenos, mascotas, transferencias, veri
 export function crearRastreadorFixtures() {
     return { ownerIds: [], petIds: [], eventIds: [], vetIds: [] };
 }
-/** Respeta el orden de llaves foráneas: auditoría, eventos, mascotas, dueños, veterinarios. */
+/**
+ * Respeta el orden de llaves foráneas: auditoría, eventos, mascotas, dueños, veterinarios.
+ *
+ * Los archivos de prueba corren a la vez sobre la misma base, y el barrido de recordatorios de uno anota avisos
+ * de las mascotas de otro. Por eso todo va en una transacción que primero bloquea las mascotas: un aviso que se
+ * esté anotando termina antes (y se borra aquí) o espera y ya no encuentra la mascota, que el barrido tolera.
+ */
 export async function limpiarFixtures(rastreador) {
-    // audit_log referencia pet_id (RN 9 audita hasta las mascotas de prueba)
-    // y debe limpiarse antes que las propias mascotas, o la FK lo bloquea.
-    if (rastreador.petIds.length > 0) {
-        await db.delete(registroAuditoria).where(inArray(registroAuditoria.idMascota, rastreador.petIds));
-    }
-    // Una transferencia referencia la mascota (y a sus dos dueños): se borra antes que ellos.
-    if (rastreador.petIds.length > 0) {
-        await db.delete(transferencias).where(inArray(transferencias.idMascota, rastreador.petIds));
-        await db.delete(recordatoriosDespachados).where(inArray(recordatoriosDespachados.idMascota, rastreador.petIds));
-    }
-    // Los códigos de verificación referencian al dueño o al veterinario: van antes que ellos.
-    if (rastreador.ownerIds.length > 0) {
-        await db.delete(verificacionesCorreo).where(inArray(verificacionesCorreo.idDueno, rastreador.ownerIds));
-    }
-    if (rastreador.vetIds.length > 0) {
-        await db.delete(verificacionesCorreo).where(inArray(verificacionesCorreo.idVeterinario, rastreador.vetIds));
-    }
-    // En orden inverso: un evento corrector (`corrige_evento_id`) se crea después del que corrige.
-    for (const id of rastreador.eventIds.splice(0).reverse()) {
-        await db.delete(eventosSalud).where(eq(eventosSalud.id, id));
-    }
-    for (const id of rastreador.petIds.splice(0)) {
-        await db.delete(mascotas).where(eq(mascotas.id, id));
-    }
-    for (const id of rastreador.ownerIds.splice(0)) {
-        await db.delete(duenos).where(eq(duenos.id, id));
-    }
-    for (const id of rastreador.vetIds.splice(0)) {
-        await db.delete(veterinarios).where(eq(veterinarios.id, id));
-    }
+    const petIds = rastreador.petIds.splice(0);
+    const eventIds = rastreador.eventIds.splice(0);
+    const ownerIds = rastreador.ownerIds.splice(0);
+    const vetIds = rastreador.vetIds.splice(0);
+    await db.transaction(async (tx) => {
+        if (petIds.length > 0) {
+            await tx.select({ id: mascotas.id }).from(mascotas).where(inArray(mascotas.id, petIds)).for("update");
+            // audit_log referencia pet_id (RN 9 audita hasta las mascotas de prueba)
+            // y debe limpiarse antes que las propias mascotas, o la FK lo bloquea.
+            await tx.delete(registroAuditoria).where(inArray(registroAuditoria.idMascota, petIds));
+            // Una transferencia referencia la mascota (y a sus dos dueños): se borra antes que ellos.
+            await tx.delete(transferencias).where(inArray(transferencias.idMascota, petIds));
+            await tx.delete(recordatoriosDespachados).where(inArray(recordatoriosDespachados.idMascota, petIds));
+        }
+        // Los códigos de verificación referencian al dueño o al veterinario: van antes que ellos.
+        if (ownerIds.length > 0) {
+            await tx.delete(verificacionesCorreo).where(inArray(verificacionesCorreo.idDueno, ownerIds));
+        }
+        if (vetIds.length > 0) {
+            await tx.delete(verificacionesCorreo).where(inArray(verificacionesCorreo.idVeterinario, vetIds));
+        }
+        // En orden inverso: un evento corrector (`corrige_evento_id`) se crea después del que corrige.
+        for (const id of eventIds.reverse()) {
+            await tx.delete(eventosSalud).where(eq(eventosSalud.id, id));
+        }
+        for (const id of petIds) {
+            await tx.delete(mascotas).where(eq(mascotas.id, id));
+        }
+        for (const id of ownerIds) {
+            await tx.delete(duenos).where(eq(duenos.id, id));
+        }
+        for (const id of vetIds) {
+            await tx.delete(veterinarios).where(eq(veterinarios.id, id));
+        }
+    });
 }
 export async function crearDuenoAislado(rastreador) {
     const unique = randomUUID();
