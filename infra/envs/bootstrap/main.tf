@@ -36,6 +36,15 @@ module "presupuesto" {
   etiquetas_comunes               = local.etiquetas
 }
 
+# CloudTrail de la cuenta, apagado mientras el alcance del PMV lo deje fuera (docs/adr/0004).
+module "auditoria" {
+  count  = var.habilitar_cloudtrail ? 1 : 0
+  source = "../../modules/auditoria"
+
+  nombre_proyecto   = var.nombre_proyecto
+  etiquetas_comunes = local.etiquetas
+}
+
 # Zona del dominio, solo si el equipo ya tiene uno (variable dominio).
 module "zona_dns" {
   count  = var.dominio == "" ? 0 : 1

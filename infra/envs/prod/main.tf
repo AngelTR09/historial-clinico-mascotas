@@ -224,6 +224,7 @@ module "trabajadores" {
   correo_por_cola             = var.correo_api == "cola"
   carga_masiva_habilitada     = var.carga_masiva_habilitada
   ocr_habilitado              = var.ocr_habilitado
+  trazado_xray                = var.trazado_xray
   arn_bucket_evidencias       = module.datos.arn_bucket_evidencias
   nombre_bucket_evidencias    = module.datos.nombre_bucket_evidencias
   arn_secreto_pepper          = module.seguridad.arns_secretos_api["doc-hmac-pepper"]

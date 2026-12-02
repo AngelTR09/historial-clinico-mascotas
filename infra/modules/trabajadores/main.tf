@@ -179,6 +179,8 @@ resource "aws_iam_role_policy" "funcion" {
         { Effect = "Allow", Action = "sqs:SendMessage", Resource = aws_sqs_queue.fallidos_lambda.arn },
         { Effect = "Allow", Action = ["kms:Decrypt", "kms:GenerateDataKey"], Resource = var.arn_clave_datos },
       ],
+      # X-Ray no admite permisos por recurso.
+      [for sentencia in [{ Effect = "Allow", Action = ["xray:PutTraceSegments", "xray:PutTelemetryRecords"], Resource = "*" }] : sentencia if var.trazado_xray],
       each.value.cola == null ? [] : [{
         Effect   = "Allow"
         Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
@@ -189,10 +191,10 @@ resource "aws_iam_role_policy" "funcion" {
   })
 }
 
-# aws-lambda-enable-tracing: Sin X-Ray: diferido, ningún RNF del PDF lo exige (alcance del PMV).
+# aws-lambda-enable-tracing: el trazado se activa con trazado_xray (docs/adr/0004); apagado, cada función deja su log y sus errores y su DLQ tienen alarma.
 #tfsec:ignore:aws-lambda-enable-tracing
 resource "aws_lambda_function" "funcion" {
-  #checkov:skip=CKV_AWS_50:Sin X-Ray: diferido, ningun RNF lo exige
+  #checkov:skip=CKV_AWS_50:El trazado se activa con trazado_xray, apagado porque el alcance del PMV deja X-Ray fuera (docs/adr/0004); cada funcion tiene log, y sus errores y su DLQ tienen alarma (RNF 15 y 18)
   #checkov:skip=CKV_AWS_115:Sin concurrencia reservada: una cuenta nueva solo tiene 10 de concurrencia y reservar impide crear la funcion; el limite real es maximum_concurrency de la fuente SQS (protege a RDS)
   #checkov:skip=CKV_AWS_117:El notificador solo habla con SES y SQS: meterlo en la VPC exigiria endpoints de interfaz mas
   #checkov:skip=CKV_AWS_272:Sin firma de codigo: el paquete lo construye y sube el pipeline de GitHub Actions
@@ -221,6 +223,14 @@ resource "aws_lambda_function" "funcion" {
     content {
       subnet_ids         = var.ids_subredes_privadas
       security_group_ids = [var.id_sg_funciones]
+    }
+  }
+
+  dynamic "tracing_config" {
+    for_each = var.trazado_xray ? [1] : []
+
+    content {
+      mode = "Active"
     }
   }
 

@@ -139,3 +139,9 @@ variable "nombre_bucket_evidencias" {
   description = "Nombre del bucket de evidencias que lee el OCR."
   default     = ""
 }
+
+variable "trazado_xray" {
+  type        = bool
+  description = "Trazado activo de X-Ray en las Lambdas."
+  default     = false
+}

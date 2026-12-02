@@ -133,3 +133,9 @@ variable "ocr_habilitado" {
   description = "OCR de evidencias con Textract (segundo incremento, en gris en el PMV): crea la Lambda, su endpoint y enciende OCR_ENABLED. Textract cobra por página y el endpoint por hora: habilitar con el costo aprobado."
   default     = false
 }
+
+variable "trazado_xray" {
+  type        = bool
+  description = "Trazado de X-Ray en las Lambdas (no en la API de ECS). El alcance del PMV lo deja fuera (docs/adr/0004-cloudtrail-y-xray.md)."
+  default     = false
+}

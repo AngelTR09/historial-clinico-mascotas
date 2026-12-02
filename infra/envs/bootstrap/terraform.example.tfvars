@@ -26,3 +26,6 @@ correos_alerta = ["tu-correo@example.com"]
 # Solo con un dominio ya registrado: crea la zona de Route 53 que comparten los entornos. Después hay que
 # delegar el dominio en los servidores de nombres de la salida servidores_de_nombres.
 # dominio = "<dominio-del-proyecto>"
+
+# CloudTrail de la cuenta (fuera del PMV mientras no se decida lo contrario).
+# habilitar_cloudtrail = true
