@@ -41,7 +41,7 @@ export const esquemaCreacionMascota = z.object({
     sexo: textoOpcional(esquemaSexo.optional()),
     // Aproximada, pero real: no futura ni de hace más de 30 años (la mascota más longeva rara vez los pasa).
     fechaNacimientoAprox: textoOpcional(esquemaFechaPasada(30, "La fecha de nacimiento").optional()),
-    claveFoto: z.string().max(200).optional(),
+    // Sin `claveFoto`: la foto se fija después con `PUT /pets/:id/photo`, que comprueba que la clave sea de esa mascota.
     ubigeoDistrito: textoOpcional(esquemaUbigeo.optional()),
 });
 /**

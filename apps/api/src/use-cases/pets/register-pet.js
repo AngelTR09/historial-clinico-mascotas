@@ -33,7 +33,6 @@ export async function registrarMascota(ports, idDueno, input) {
                 raza: input.raza ?? null,
                 sexo: input.sexo ?? null,
                 fechaNacimientoAprox: input.fechaNacimientoAprox ?? null,
-                claveFoto: input.claveFoto ?? null,
                 ubigeoDistrito: input.ubigeoDistrito ?? null,
                 estado: "activa",
             })
