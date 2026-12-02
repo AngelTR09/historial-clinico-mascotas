@@ -91,3 +91,36 @@ run "el_notificador_envia_por_ses_y_el_normalizador_puede_pedir_la_proyeccion" {
     error_message = "El barrido diario encola recordatorios y reencola las vacunas sin normalizar: necesita las dos URL y permiso sobre las dos colas."
   }
 }
+
+run "sin_correo_por_cola_el_notificador_no_toca_la_cola_de_correo" {
+  command = plan
+
+  assert {
+    condition     = length(aws_lambda_event_source_mapping.correo) == 0
+    error_message = "Por defecto la API envía por SES: nadie consume la cola de correo."
+  }
+}
+
+run "con_correo_por_cola_el_notificador_la_consume_sin_esperar" {
+  command = apply
+
+  variables {
+    correo_por_cola = true
+    arns_colas = {
+      proyeccion    = "arn:aws:sqs:us-east-1:123456789012:hcm-proyeccion"
+      normalizacion = "arn:aws:sqs:us-east-1:123456789012:hcm-normalizacion"
+      recordatorios = "arn:aws:sqs:us-east-1:123456789012:hcm-recordatorios"
+      correo        = "arn:aws:sqs:us-east-1:123456789012:hcm-correo"
+    }
+  }
+
+  assert {
+    condition     = length(aws_lambda_event_source_mapping.correo) == 1 && aws_lambda_event_source_mapping.correo[0].event_source_arn == var.arns_colas["correo"] && coalesce(aws_lambda_event_source_mapping.correo[0].maximum_batching_window_in_seconds, 0) == 0
+    error_message = "El notificador consume la cola de correo sin ventana de espera."
+  }
+
+  assert {
+    condition     = strcontains(aws_iam_role_policy.funcion["notificador"].policy, var.arns_colas["correo"]) && strcontains(aws_iam_role_policy.funcion["notificador"].policy, "sqs:ReceiveMessage")
+    error_message = "El notificador necesita permiso para consumir la cola de correo."
+  }
+}

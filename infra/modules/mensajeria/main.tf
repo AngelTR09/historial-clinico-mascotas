@@ -6,7 +6,13 @@
 # para una segunda etapa y podrán agregarse al conjunto cuando se necesiten.
 
 locals {
-  colas = toset(["normalizacion", "proyeccion", "recordatorios"])
+  colas = toset(["normalizacion", "proyeccion", "recordatorios", "correo"])
+
+  # La cola de correo lleva el destinatario y, en el inicio de sesión, un código que vence en 15 minutos: no se
+  # guarda días. Su visibilidad es corta (6 veces el tiempo del notificador) para que un reintento no tarde 12 minutos.
+  retencion_segundos        = { correo = 3600 }
+  retencion_fallidos        = { correo = 86400 }
+  visibilidad_segundos_cola = { correo = 180 }
 
   # Con la cuenta de SES en sandbox, el remitente y cada destinatario deben estar verificados.
   identidades_ses = toset(compact(concat([var.correo_remitente], var.correos_ses_prueba)))
@@ -16,7 +22,7 @@ resource "aws_sqs_queue" "fallidos" {
   for_each = local.colas
 
   name                      = "${var.nombre_proyecto}-${each.key}-dlq"
-  message_retention_seconds = 1209600
+  message_retention_seconds = lookup(local.retencion_fallidos, each.key, 1209600)
   sqs_managed_sse_enabled   = true
 
   tags = var.etiquetas_comunes
@@ -26,8 +32,8 @@ resource "aws_sqs_queue" "cola" {
   for_each = local.colas
 
   name                       = "${var.nombre_proyecto}-${each.key}"
-  visibility_timeout_seconds = var.visibilidad_segundos
-  message_retention_seconds  = 345600
+  visibility_timeout_seconds = lookup(local.visibilidad_segundos_cola, each.key, var.visibilidad_segundos)
+  message_retention_seconds  = lookup(local.retencion_segundos, each.key, 345600)
   receive_wait_time_seconds  = 20
   sqs_managed_sse_enabled    = true
 

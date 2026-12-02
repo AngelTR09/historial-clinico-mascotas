@@ -21,3 +21,10 @@ export const TEMA_PROYECTOR = "projector";
  * En SQS es la cola `normalizacion` con su DLQ.
  */
 export const TEMA_NORMALIZADOR = "normalizer";
+
+/**
+ * Un correo transaccional de la API (`{ to, template, data }`) que entrega el notificador. Se usa con
+ * `CORREO_CANAL=cola`, cuando la API no puede hablar con SES (subred privada sin NAT). En SQS es la cola
+ * `correo` con su DLQ, aparte de la de recordatorios: un barrido grande no retrasa el código de inicio de sesión.
+ */
+export const TEMA_CORREO = "correo";

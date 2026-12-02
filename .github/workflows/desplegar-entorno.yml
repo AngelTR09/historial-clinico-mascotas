@@ -203,6 +203,11 @@ jobs:
       - name: Migrar la base de datos
         run: bash scripts/despliegue/migrar-bd.sh "$TAREA_ARN"
 
+      # Las Lambdas van antes que la API: consumen lo que ella encola, y un consumidor viejo rechazaría un
+      # mensaje de un tema nuevo (quedaría reintentando hasta la DLQ).
+      - name: Actualizar el código de las Lambdas
+        run: bash scripts/despliegue/actualizar-lambdas.sh
+
       - name: Desplegar la imagen en ECS
         run: |
           aws ecs update-service --region "$AWS_REGION" --cluster "$CLUSTER" --service "$SERVICIO" \
@@ -212,9 +217,6 @@ jobs:
               --query 'services[0].events[:5].message' --output text
             exit 1
           fi
-
-      - name: Actualizar el código de las Lambdas
-        run: bash scripts/despliegue/actualizar-lambdas.sh
 
       - name: Publicar la web
         run: WEB_YA_COMPILADA=si bash scripts/despliegue/publicar-web.sh

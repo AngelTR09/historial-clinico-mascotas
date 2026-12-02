@@ -114,6 +114,8 @@ module "computo" {
     COGNITO_CLIENTE        = module.identidad.id_cliente_web
     COGNITO_EMISOR         = module.identidad.emisor
     CORREO_REMITENTE       = var.correo_remitente
+    CORREO_CANAL           = var.correo_api == "cola" ? "cola" : "ses"
+    URL_COLA_CORREO        = module.mensajeria.urls_colas["correo"]
     URL_COLA_NORMALIZACION = module.mensajeria.urls_colas["normalizacion"]
     URL_COLA_PROYECCION    = module.mensajeria.urls_colas["proyeccion"]
   }
@@ -158,6 +160,7 @@ module "trabajadores" {
   direccion_rds               = module.datos.direccion_rds
   arns_identidades_ses        = module.mensajeria.arns_identidades_ses
   correo_remitente            = var.correo_remitente
+  correo_por_cola             = var.correo_api == "cola"
 }
 
 module "observabilidad" {
