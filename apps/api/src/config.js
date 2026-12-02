@@ -32,11 +32,10 @@ export const esquemaEntorno = z
         .transform((v) => v === "true"),
     PORT: z.coerce.number().int().positive().default(3000),
     API_PUBLIC_URL: z.string().url().optional(),
-    // "local" (cola en memoria, carpeta ./storage, Postgres) o "aws" (SQS, S3, SNS, DynamoDB).
+    // "local" (cola en memoria, carpeta ./storage, Postgres) o "aws" (SQS, S3, SES, DynamoDB).
     PROVEEDOR: z.enum(["local", "aws"]).default("local"),
     BUCKET_EVIDENCIAS: z.string().min(1).optional(),
     TABLA_PERFIL_PUBLICO: z.string().min(1).optional(),
-    ARN_TEMA_RECORDATORIOS: z.string().min(1).optional(),
     URL_COLA_NORMALIZACION: z.string().url().optional(),
     URL_COLA_PROYECCION: z.string().url().optional(),
     URL_COLA_RECORDATORIOS: z.string().url().optional(),
