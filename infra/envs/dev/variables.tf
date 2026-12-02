@@ -69,3 +69,15 @@ variable "correo_api" {
     error_message = "correo_api debe ser \"directo\" o \"cola\"."
   }
 }
+
+variable "api_privada" {
+  type        = bool
+  description = "ECS Fargate en las subredes privadas, sin IP pública ni NAT. Agrega endpoints de interfaz que cobran por hora y por zona: habilitar solo con el costo aprobado (docs/adr/0001-api-en-subredes-privadas.md) y con el correo resuelto (correo_api = \"cola\" o servicio_endpoint_correo)."
+  default     = false
+}
+
+variable "servicio_endpoint_correo" {
+  type        = string
+  description = "Solo si la API privada envía correo directamente: nombre corto del endpoint de SES comprobado en la consola. Vacío con correo_api = \"cola\"."
+  default     = ""
+}

@@ -77,3 +77,71 @@ run "la_api_y_las_lambdas_pueden_usar_los_endpoints_de_interfaz" {
     error_message = "Tanto la API como las Lambdas deben poder llegar a los endpoints por HTTPS: sin la regla de la API, la tarea no puede leer sus secretos."
   }
 }
+
+run "con_la_api_publica_no_se_crean_endpoints_de_mas" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(aws_vpc_endpoint.interfaz)) == toset(["secretsmanager", "sqs"]) && length(aws_vpc_security_group_egress_rule.api_https) == 1 && length(aws_vpc_security_group_egress_rule.api_hacia_endpoints) == 0
+    error_message = "Por defecto no cambia el costo: dos endpoints y la salida HTTPS de la API."
+  }
+}
+
+run "la_api_privada_tiene_sus_endpoints_y_no_sale_a_internet" {
+  command = plan
+
+  variables {
+    api_privada     = true
+    correo_por_cola = true
+  }
+
+  assert {
+    condition     = toset(keys(aws_vpc_endpoint.interfaz)) == toset(["ecr.api", "ecr.dkr", "logs", "secretsmanager", "sqs"])
+    error_message = "Una tarea privada necesita ecr.api, ecr.dkr y logs además de Secrets Manager y SQS."
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_egress_rule.api_https) == 0
+    error_message = "La API privada no tiene salida a 0.0.0.0/0."
+  }
+
+  assert {
+    condition     = length(aws_vpc_security_group_egress_rule.api_hacia_endpoints) == 1 && length(aws_vpc_security_group_egress_rule.api_hacia_s3) == 1 && length(aws_vpc_security_group_egress_rule.api_hacia_dynamodb) == 1 && aws_vpc_security_group_egress_rule.api_hacia_db.to_port == 5432
+    error_message = "La API privada sale solo hacia endpoints, S3, DynamoDB y RDS."
+  }
+}
+
+run "la_api_privada_puede_usar_un_endpoint_de_correo_ya_comprobado" {
+  command = plan
+
+  variables {
+    api_privada              = true
+    servicio_endpoint_correo = "servicio-comprobado"
+  }
+
+  assert {
+    condition     = contains(keys(aws_vpc_endpoint.interfaz), "servicio-comprobado")
+    error_message = "El endpoint indicado se crea con los demás."
+  }
+}
+
+run "rechaza_una_api_privada_sin_camino_para_el_correo" {
+  command = plan
+
+  variables {
+    api_privada = true
+  }
+
+  expect_failures = [var.api_privada]
+}
+
+run "rechaza_el_endpoint_de_smtp" {
+  command = plan
+
+  variables {
+    api_privada              = true
+    servicio_endpoint_correo = "email-smtp"
+  }
+
+  expect_failures = [var.servicio_endpoint_correo]
+}

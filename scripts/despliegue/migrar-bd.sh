@@ -15,11 +15,14 @@ red=$(aws ecs describe-services --region "$region" --cluster "$cluster" --servic
   --query 'services[0].networkConfiguration.awsvpcConfiguration' --output json)
 subredes=$(jq -r '.subnets | join(",")' <<< "$red")
 grupos=$(jq -r '.securityGroups | join(",")' <<< "$red")
+# La tarea de migración copia la red del servicio, incluida la IP pública: en subredes privadas es DISABLED, y
+# fijar ENABLED crearía una tarea con IP pública que no llega a los endpoints como la API.
+ip_publica=$(jq -r '.assignPublicIp // "DISABLED"' <<< "$red")
 sobrescritura=$(jq -cn --arg c "$contenedor" --arg cmd "$comando" '{containerOverrides: [{name: $c, command: ["sh", "-c", $cmd]}]}')
 
 tarea=$(aws ecs run-task --region "$region" --cluster "$cluster" --launch-type FARGATE \
   --task-definition "$definicion" --started-by "despliegue-${GITHUB_RUN_ID:-local}" \
-  --network-configuration "awsvpcConfiguration={subnets=[$subredes],securityGroups=[$grupos],assignPublicIp=ENABLED}" \
+  --network-configuration "awsvpcConfiguration={subnets=[$subredes],securityGroups=[$grupos],assignPublicIp=$ip_publica}" \
   --overrides "$sobrescritura" --query 'tasks[0].taskArn' --output text)
 if [[ -z "$tarea" || "$tarea" == "None" ]]; then
   echo "ECS no pudo iniciar la tarea de migración" >&2

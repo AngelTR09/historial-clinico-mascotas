@@ -17,7 +17,30 @@ variable "id_vpc" {
 
 variable "ids_subredes_publicas" {
   type        = list(string)
-  description = "Subredes públicas (una por zona) para el ALB y las tareas."
+  description = "Subredes públicas (una por zona) para el ALB, y para las tareas mientras tareas_privadas sea false."
+}
+
+variable "ids_subredes_privadas" {
+  type        = list(string)
+  description = "Subredes privadas (una por zona) para las tareas cuando tareas_privadas es true."
+  default     = []
+}
+
+variable "tareas_privadas" {
+  type        = bool
+  description = "Las tareas corren en las subredes privadas y sin IP pública. Exige los endpoints de la VPC (módulo network, api_privada)."
+  default     = false
+
+  validation {
+    condition     = !var.tareas_privadas || length(var.ids_subredes_privadas) >= 2
+    error_message = "Con tareas privadas hacen falta las subredes privadas de las dos zonas."
+  }
+}
+
+variable "dependencias_red" {
+  type        = list(string)
+  description = "Identificadores de los recursos de red que deben existir antes de crear o mover el servicio (network.dependencias_api)."
+  default     = []
 }
 
 variable "id_sg_alb" {

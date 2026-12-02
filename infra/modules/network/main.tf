@@ -1,7 +1,7 @@
-# Se configura una VPC en dos zonas de disponibilidad, sin NAT Gateway para reducir costos.
-# Las subredes públicas alojan el ALB y las tareas Fargate con IP pública,
-# mientras que las privadas se utilizan para RDS y las Lambdas que acceden a la base de datos.
-# También se agregan endpoints Gateway de S3 y DynamoDB, sin costo adicional por hora.
+# VPC de dos zonas SIN NAT Gateway (política de costos del proyecto). El ALB va en las subredes públicas; RDS y
+# las Lambdas que leen la base, en las privadas. Las tareas de la API van en las privadas, sin IP pública, cuando
+# api_privada = true (entonces llegan a AWS por endpoints) y en las públicas cuando es false. Los endpoints
+# gateway de S3 y DynamoDB no cobran por hora.
 
 data "aws_region" "actual" {}
 
@@ -13,6 +13,16 @@ locals {
 
 data "aws_ec2_managed_prefix_list" "cloudfront" {
   name = "com.amazonaws.global.cloudfront.origin-facing"
+}
+
+locals {
+  # Una tarea Fargate privada baja su imagen de ECR (las capas salen de S3, por el endpoint gateway) y escribe en
+  # CloudWatch Logs; SQS y Secrets Manager ya están en la lista base.
+  endpoints_de_la_api = var.api_privada ? setunion(
+    ["ecr.api", "ecr.dkr", "logs", "secretsmanager", "sqs"],
+    compact([var.servicio_endpoint_correo]),
+  ) : toset([])
+  endpoints = setunion(var.endpoints_interfaz, local.endpoints_de_la_api)
 }
 
 locals {
@@ -115,7 +125,7 @@ resource "aws_vpc_endpoint" "dynamodb" {
 }
 
 resource "aws_vpc_endpoint" "interfaz" {
-  for_each = var.endpoints_interfaz
+  for_each = local.endpoints
 
   vpc_id              = aws_vpc.principal.id
   service_name        = "com.amazonaws.${data.aws_region.actual.name}.${each.key}"
@@ -205,13 +215,50 @@ resource "aws_vpc_security_group_ingress_rule" "api_desde_alb" {
   referenced_security_group_id = aws_security_group.alb.id
 }
 
+# Con la API pública sus llamadas a AWS salen por internet (no hay NAT). Con la API privada esta regla no existe:
+# solo puede salir hacia los endpoints, S3, DynamoDB y RDS.
 resource "aws_vpc_security_group_egress_rule" "api_https" {
+  count = var.api_privada ? 0 : 1
+
   security_group_id = aws_security_group.api.id
   description       = "APIs de AWS (S3, DynamoDB, SQS, ECR, Secrets Manager) por internet: sin NAT"
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
   cidr_ipv4         = "0.0.0.0/0"
+}
+
+resource "aws_vpc_security_group_egress_rule" "api_hacia_endpoints" {
+  count = var.api_privada ? 1 : 0
+
+  security_group_id            = aws_security_group.api.id
+  description                  = "Endpoints de interfaz"
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+  referenced_security_group_id = aws_security_group.endpoints.id
+}
+
+resource "aws_vpc_security_group_egress_rule" "api_hacia_s3" {
+  count = var.api_privada ? 1 : 0
+
+  security_group_id = aws_security_group.api.id
+  description       = "Endpoint gateway de S3 (evidencias y capas de la imagen)"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  prefix_list_id    = aws_vpc_endpoint.s3.prefix_list_id
+}
+
+resource "aws_vpc_security_group_egress_rule" "api_hacia_dynamodb" {
+  count = var.api_privada ? 1 : 0
+
+  security_group_id = aws_security_group.api.id
+  description       = "Endpoint gateway de DynamoDB"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  prefix_list_id    = aws_vpc_endpoint.dynamodb.prefix_list_id
 }
 
 resource "aws_vpc_security_group_egress_rule" "api_hacia_db" {
@@ -287,7 +334,7 @@ resource "aws_vpc_security_group_ingress_rule" "endpoints_desde_funciones" {
 }
 
 # Con private_dns_enabled los nombres de Secrets Manager y SQS resuelven a estos endpoints para TODA la VPC,
-# también para la API aunque tenga IP pública: sin esta regla sus conexiones a esos servicios caducaban y la
+# también para la API cuando tiene IP pública: sin esta regla sus conexiones a esos servicios caducaban y la
 # tarea no arrancaba (ResourceInitializationError al leer los secretos).
 resource "aws_vpc_security_group_ingress_rule" "endpoints_desde_api" {
   security_group_id            = aws_security_group.endpoints.id

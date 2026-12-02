@@ -33,7 +33,7 @@ case "$1 $2" in
     done
     echo "arn:aws:ecs:us-east-2:111111111111:task-definition/hcm-api:3"
     ;;
-  "ecs describe-services") echo '{"subnets":["subnet-a","subnet-b"],"securityGroups":["sg-1"],"assignPublicIp":"ENABLED"}' ;;
+  "ecs describe-services") echo "{\"subnets\":[\"subnet-a\",\"subnet-b\"],\"securityGroups\":[\"sg-1\"],\"assignPublicIp\":\"${IP_PUBLICA:-ENABLED}\"}" ;;
   "ecs run-task") if [ "${RUNTASK:-ok}" = ok ]; then echo "arn:aws:ecs:us-east-2:111111111111:task/hcm-cluster/abc"; else echo "None"; fi ;;
   "ecs describe-tasks") echo "${CODIGO_SALIDA:-0}" ;;
   "logs tail") echo "linea de log falsa" ;;
@@ -414,6 +414,13 @@ t_migracion_correcta() {
   grep -q -- "--task-definition arn:aws:ecs:us-east-2:1:task-definition/hcm-api:3" "$BITACORA"
 }
 
+t_migracion_en_red_privada_sin_ip_publica() {
+  set -e
+  IP_PUBLICA=DISABLED CLUSTER=hcm-cluster SERVICIO=hcm-api bash "$scripts/migrar-bd.sh" "arn:x" > /dev/null
+  grep -q "assignPublicIp=DISABLED" "$BITACORA"
+  ! grep -q "assignPublicIp=ENABLED" "$BITACORA"
+}
+
 t_migracion_con_codigo_distinto_de_cero_falla() {
   if CODIGO_SALIDA=1 CLUSTER=hcm-cluster SERVICIO=hcm-api bash "$scripts/migrar-bd.sh" "arn:x" > /dev/null 2>&1; then
     return 1
@@ -483,6 +490,7 @@ caso "otros cambios y agregar protecciones pasan" t_plan_que_cambia_otras_cosas_
 caso "un reemplazo sin datos solo avisa" t_reemplazo_sin_datos_solo_avisa
 caso "un plan ilegible se detiene" t_plan_ilegible_se_detiene
 caso "migración correcta" t_migracion_correcta
+caso "migración en red privada sin IP pública" t_migracion_en_red_privada_sin_ip_publica
 caso "migración con código distinto de 0 falla" t_migracion_con_codigo_distinto_de_cero_falla
 caso "migración sin tarea falla" t_migracion_sin_tarea_falla
 caso "las cuatro Lambdas se actualizan" t_lambdas_actualizan_las_cuatro

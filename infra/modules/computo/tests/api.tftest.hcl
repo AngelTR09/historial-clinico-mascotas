@@ -80,3 +80,47 @@ run "dev_puede_forzar_el_borrado" {
     error_message = "Con forzar_borrado el destroy debe poder borrar con contenido (dev)."
   }
 }
+
+run "por_defecto_las_tareas_siguen_en_las_subredes_publicas" {
+  command = plan
+
+  assert {
+    condition     = aws_ecs_service.api.network_configuration[0].assign_public_ip && toset(aws_ecs_service.api.network_configuration[0].subnets) == toset(var.ids_subredes_publicas)
+    error_message = "Sin habilitar la red privada nada cambia."
+  }
+}
+
+run "las_tareas_privadas_no_tienen_ip_publica_y_el_alb_sigue_publico" {
+  command = plan
+
+  variables {
+    tareas_privadas       = true
+    ids_subredes_privadas = ["subnet-ccc", "subnet-ddd"]
+    dependencias_red      = ["vpce-1", "vpce-2"]
+  }
+
+  assert {
+    condition     = !aws_ecs_service.api.network_configuration[0].assign_public_ip && toset(aws_ecs_service.api.network_configuration[0].subnets) == toset(["subnet-ccc", "subnet-ddd"])
+    error_message = "Las tareas privadas van en las subredes privadas y sin IP pública."
+  }
+
+  assert {
+    condition     = toset(aws_lb.api.subnets) == toset(var.ids_subredes_publicas)
+    error_message = "El ALB sigue en las subredes públicas."
+  }
+
+  assert {
+    condition     = terraform_data.red_lista.input == tolist(["vpce-1", "vpce-2"])
+    error_message = "El servicio depende de los recursos de red que recibe."
+  }
+}
+
+run "rechaza_tareas_privadas_sin_subredes_privadas" {
+  command = plan
+
+  variables {
+    tareas_privadas = true
+  }
+
+  expect_failures = [var.tareas_privadas]
+}
