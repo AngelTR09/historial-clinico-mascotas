@@ -194,3 +194,36 @@ variable "arns_grupos_usuarios" {
   description = "User pools de Cognito en los que la API pone a cada usuario en el grupo de su rol. Vacío con la autenticación local."
   default     = []
 }
+
+variable "trazado_api" {
+  type        = bool
+  description = "Agrega a la tarea el colector de AWS Distro for OpenTelemetry, enciende el trazado de la API y le permite escribir en X-Ray. X-Ray cobra por traza."
+  default     = false
+}
+
+variable "imagen_colector" {
+  type        = string
+  description = "Imagen del colector, con versión fija (etiqueta o digest). Con tareas privadas tiene que estar en un repositorio privado de ECR: sin NAT no se llega al registro público."
+  default     = ""
+
+  validation {
+    condition     = !var.trazado_api || can(regex("(@sha256:[0-9a-f]{64}|:[A-Za-z0-9_][A-Za-z0-9_.-]*)$", var.imagen_colector)) && !endswith(var.imagen_colector, ":latest")
+    error_message = "Con trazado_api hace falta imagen_colector con una versión fija: ni vacía ni :latest."
+  }
+
+  validation {
+    condition     = !(var.trazado_api && var.tareas_privadas) || can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/", var.imagen_colector))
+    error_message = "Con tareas privadas la imagen del colector tiene que estar en un repositorio privado de ECR."
+  }
+}
+
+variable "muestreo_trazas" {
+  type        = number
+  description = "Proporción de solicitudes de la API que se trazan (0 a 1)."
+  default     = 0.1
+
+  validation {
+    condition     = var.muestreo_trazas >= 0 && var.muestreo_trazas <= 1
+    error_message = "El muestreo va de 0 a 1."
+  }
+}

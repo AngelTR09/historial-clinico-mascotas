@@ -136,6 +136,24 @@ variable "ocr_habilitado" {
 
 variable "trazado_xray" {
   type        = bool
-  description = "Trazado de X-Ray en las Lambdas (no en la API de ECS). El alcance del PMV lo deja fuera (docs/adr/0004-cloudtrail-y-xray.md)."
+  description = "Trazado de X-Ray en las Lambdas (la API de ECS usa trazado_api). El alcance del PMV lo deja fuera (docs/adr/0004-cloudtrail-y-xray.md)."
   default     = false
+}
+
+variable "trazado_api" {
+  type        = bool
+  description = "Trazado de X-Ray en la API: colector junto a la tarea y, con la API privada, endpoint de X-Ray. El alcance del PMV lo deja fuera (docs/adr/0004-cloudtrail-y-xray.md)."
+  default     = false
+}
+
+variable "imagen_colector" {
+  type        = string
+  description = "Imagen del colector de AWS Distro for OpenTelemetry con versión fija. PENDIENTE: el equipo elige la versión y, con la API privada, la copia a su ECR (docs/adr/0004-cloudtrail-y-xray.md)."
+  default     = ""
+}
+
+variable "muestreo_trazas" {
+  type        = number
+  description = "Proporción de solicitudes de la API que se trazan (0 a 1)."
+  default     = 0.1
 }
