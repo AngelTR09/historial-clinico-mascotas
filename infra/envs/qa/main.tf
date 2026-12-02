@@ -92,6 +92,8 @@ module "identidad" {
 module "computo" {
   source = "../../modules/computo"
 
+  nombre_limite_permisos = var.nombre_limite_permisos
+
   nombre_proyecto = local.prefijo
 
   forzar_borrado        = !local.proteger
@@ -217,6 +219,8 @@ module "dns" {
 module "trabajadores" {
   source = "../../modules/trabajadores"
 
+  nombre_limite_permisos = var.nombre_limite_permisos
+
   nombre_proyecto = local.prefijo
 
   etiquetas_comunes           = local.etiquetas
@@ -257,6 +261,8 @@ module "observabilidad" {
 
 module "respaldo" {
   source = "../../modules/respaldo"
+
+  nombre_limite_permisos = var.nombre_limite_permisos
 
   nombre_proyecto = local.prefijo
 

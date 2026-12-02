@@ -77,8 +77,16 @@ resource "aws_ecs_cluster" "principal" {
 
 # IAM
 
+data "aws_caller_identity" "limite" {}
+
+locals {
+  # El límite de permisos lo crea el bootstrap; aquí solo se referencia por su ARN. Vacío (por defecto): sin límite.
+  arn_limite_permisos = var.nombre_limite_permisos == "" ? null : "arn:aws:iam::${data.aws_caller_identity.limite.account_id}:policy/${var.nombre_limite_permisos}"
+}
+
 resource "aws_iam_role" "ejecucion" {
-  name = "${local.nombre_servicio}-ejecucion"
+  name                 = "${local.nombre_servicio}-ejecucion"
+  permissions_boundary = local.arn_limite_permisos
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -115,7 +123,8 @@ resource "aws_iam_role_policy" "ejecucion_secretos" {
 }
 
 resource "aws_iam_role" "tarea" {
-  name = "${local.nombre_servicio}-tarea"
+  name                 = "${local.nombre_servicio}-tarea"
+  permissions_boundary = local.arn_limite_permisos
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"

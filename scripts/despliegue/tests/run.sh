@@ -396,6 +396,28 @@ aws_cloudfront_distribution|{"enabled":true}|{"enabled":true,"comment":"x"}
 CASOS
 }
 
+# Cada acción que un rol del proyecto pide tiene que estar dentro del límite de permisos: si no, AWS la niega aunque
+# la política del rol la conceda.
+t_el_limite_cubre_lo_que_piden_los_roles() {
+  set -e
+  local raiz permitidas pedidas accion patron cubierta faltan=0
+  raiz="$(cd "$scripts_abs/../.." && pwd)"
+  permitidas=$(sed -n '/^resource "aws_iam_policy" "limite_permisos"/,/^}/p' "$raiz/infra/modules/github-oidc/main.tf" |
+    sed 's/#.*//' | grep -oE '"[a-z0-9-]+:[A-Za-z0-9*]+"' | tr -d '"')
+  pedidas=$(cat "$raiz"/infra/modules/{computo,trabajadores,respaldo}/main.tf |
+    sed -e 's/#.*//' -e '/^ *action  *=/d' | grep -oE '"[a-z0-9-]+:[A-Z][A-Za-z0-9]*"' | tr -d '"' | grep -v '^sts:' | sort -u)
+  [[ -n "$permitidas" && -n "$pedidas" ]]
+  for accion in $pedidas; do
+    cubierta=no
+    for patron in $permitidas; do
+      # shellcheck disable=SC2053 # el patrón del límite lleva comodines a propósito
+      if [[ "$accion" == $patron ]]; then cubierta=si; break; fi
+    done
+    if [[ "$cubierta" == no ]]; then echo "fuera del límite: $accion"; faltan=1; fi
+  done
+  ((faltan == 0))
+}
+
 t_plan_ilegible_se_detiene() {
   local f
   if bash "$scripts/revisar-plan.sh" /no/existe.json > /dev/null 2>&1; then return 1; fi
@@ -513,6 +535,7 @@ caso "quitar una protección sin reemplazar detiene el plan" t_plan_que_quita_pr
 caso "otros cambios y agregar protecciones pasan" t_plan_que_cambia_otras_cosas_o_agrega_protecciones_pasa
 caso "un reemplazo sin datos solo avisa" t_reemplazo_sin_datos_solo_avisa
 caso "un plan ilegible se detiene" t_plan_ilegible_se_detiene
+caso "el límite de permisos cubre lo que piden los roles" t_el_limite_cubre_lo_que_piden_los_roles
 caso "migración correcta" t_migracion_correcta
 caso "migración en red privada sin IP pública" t_migracion_en_red_privada_sin_ip_publica
 caso "migración con código distinto de 0 falla" t_migracion_con_codigo_distinto_de_cero_falla

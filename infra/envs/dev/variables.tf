@@ -163,3 +163,14 @@ variable "leer_parametros_ssm" {
   description = "La tarea de la API recibe su configuración no secreta (OCR_ENABLED) desde Parameter Store; con la API privada crea además el endpoint de Systems Manager (docs/coherencia-diagrama.md)."
   default     = false
 }
+
+variable "nombre_limite_permisos" {
+  type        = string
+  description = "\"hcm-limite-permisos\" para que los roles del entorno lleven el límite de permisos; antes hay que aplicar el bootstrap con usar_limite_permisos (docs/limite-de-permisos.md)."
+  default     = ""
+
+  validation {
+    condition     = contains(["", "hcm-limite-permisos"], var.nombre_limite_permisos)
+    error_message = "Usar \"\" o \"hcm-limite-permisos\"."
+  }
+}

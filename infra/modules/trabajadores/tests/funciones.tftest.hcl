@@ -262,3 +262,21 @@ run "un_runtime_sin_soporte_se_rechaza" {
 
   expect_failures = [var.runtime_node]
 }
+
+run "con_limite_todas_las_funciones_lo_llevan" {
+  command = plan
+
+  override_data {
+    target = data.aws_caller_identity.limite
+    values = { account_id = "123456789012" }
+  }
+
+  variables {
+    nombre_limite_permisos = "hcm-limite-permisos"
+  }
+
+  assert {
+    condition     = length(aws_iam_role.funcion) > 0 && alltrue([for r in aws_iam_role.funcion : endswith(r.permissions_boundary, ":policy/hcm-limite-permisos")])
+    error_message = "Los roles de todas las Lambdas llevan el límite."
+  }
+}

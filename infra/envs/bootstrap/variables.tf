@@ -72,3 +72,9 @@ variable "habilitar_cloudtrail" {
   description = "Crea el trail de la cuenta y su bucket. El alcance del PMV lo deja fuera: habilitar solo si el equipo lo decide (docs/adr/0004-cloudtrail-y-xray.md)."
   default     = false
 }
+
+variable "usar_limite_permisos" {
+  type        = bool
+  description = "Crea el límite de permisos de los roles del proyecto y lo exige al desplegar. Apagado hasta seguir docs/limite-de-permisos.md."
+  default     = false
+}

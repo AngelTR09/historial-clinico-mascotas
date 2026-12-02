@@ -69,3 +69,21 @@ run "las_reglas_declaran_los_valores_vacios_que_aws_devuelve" {
     error_message = "El respaldo completo diario declara enable_continuous_backup = false de forma explicita."
   }
 }
+
+run "con_limite_el_rol_de_respaldo_lo_lleva" {
+  command = plan
+
+  override_data {
+    target = data.aws_caller_identity.limite
+    values = { account_id = "123456789012" }
+  }
+
+  variables {
+    nombre_limite_permisos = "hcm-limite-permisos"
+  }
+
+  assert {
+    condition     = endswith(aws_iam_role.respaldo.permissions_boundary, ":policy/hcm-limite-permisos")
+    error_message = "El rol de AWS Backup lleva el límite."
+  }
+}

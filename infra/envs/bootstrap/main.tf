@@ -66,6 +66,7 @@ module "github_oidc" {
   entornos_despliegue  = var.entornos_despliegue
   region               = var.region
   dominio              = var.dominio
+  usar_limite_permisos = var.usar_limite_permisos
   arn_zona_dns         = var.dominio == "" ? "" : module.zona_dns[0].arn_zona
   etiquetas_comunes    = local.etiquetas
 }

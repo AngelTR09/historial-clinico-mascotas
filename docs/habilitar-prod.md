@@ -21,7 +21,8 @@ Leer `infra/modules/github-oidc/main.tf` y el plan del bootstrap con `prod` agre
 
 - [ ] Servicios con comodín (`rds:*`, `s3:*`, `kms:*`…) en el rol de despliegue: cuáles se aceptan.
 - [ ] El rol puede crear roles `hcm-prod-*` y escribirles políticas. ¿Hay un *permissions boundary* obligatorio?
-      **No existe.** Sin él, un workflow comprometido puede crear un rol más amplio que el propio: decidir si se agrega antes de habilitar prod.
+      Preparado y **apagado** (`docs/limite-de-permisos.md`). Sin él, un workflow comprometido puede crear un rol más
+      amplio que el propio: encenderlo y probarlo antes de habilitar prod, y revisar sus acciones.
 - [ ] Negación de recursos etiquetados con otro `Env`, y negación de nombres ajenos para `dev`.
 - [ ] Permisos en us-east-1 (ACM y WAF) y sobre Route 53, si se usa dominio.
 - [ ] El rol de plan (solo lectura) no puede leer evidencias ni secretos de prod.

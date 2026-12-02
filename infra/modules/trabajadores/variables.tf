@@ -156,3 +156,9 @@ variable "runtime_node" {
     error_message = "El runtime debe ser nodejs22.x o nodejs24.x: los anteriores ya no tienen soporte."
   }
 }
+
+variable "nombre_limite_permisos" {
+  type        = string
+  description = "Política que acota los roles de este módulo (la crea el bootstrap con usar_limite_permisos). Vacío: los roles no llevan límite."
+  default     = ""
+}
