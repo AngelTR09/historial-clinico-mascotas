@@ -71,3 +71,9 @@ variable "alb_https" {
   description = "El ALB recibe a CloudFront por el puerto 443 (con certificado propio) en lugar del 80."
   default     = false
 }
+
+variable "endpoint_cognito" {
+  type        = bool
+  description = "Con la API privada y autenticación con Cognito, crea el endpoint de interfaz cognito-idp para descargar las claves del user pool. SIN COMPROBAR que la ruta del JWKS se sirva por él: probar en dev (docs/adr/0003-autenticacion-con-cognito.md)."
+  default     = false
+}

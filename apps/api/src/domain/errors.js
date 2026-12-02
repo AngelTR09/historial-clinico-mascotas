@@ -44,3 +44,9 @@ export class ErrorDemasiadasSolicitudes extends ErrorDominio {
         super(mensaje, 429);
     }
 }
+/** Un servicio del que depende la respuesta no contesta: quien llama puede reintentar. */
+export class ErrorServicioNoDisponible extends ErrorDominio {
+    constructor(mensaje = "El servicio no está disponible en este momento. Intenta de nuevo") {
+        super(mensaje, 503);
+    }
+}

@@ -106,6 +106,22 @@ describe("esquemaEntorno: falla al arrancar, no en producción a media operació
         expect(esquemaEntorno.safeParse({ ...aws, CORREO_CANAL: "sns" }).success).toBe(false);
     });
 
+    it("la autenticación es local por defecto; con cognito exige el emisor y el cliente y completa el https", () => {
+        const aws = {
+            ...valido(),
+            PROVEEDOR: "aws",
+            BUCKET_EVIDENCIAS: "b",
+            TABLA_PERFIL_PUBLICO: "t",
+            URL_COLA_NORMALIZACION: "https://sqs.us-east-2.amazonaws.com/123456789012/q",
+            URL_COLA_PROYECCION: "https://sqs.us-east-2.amazonaws.com/123456789012/p",
+            CORREO_REMITENTE: "no-responder@hcm.example",
+        };
+        expect(esquemaEntorno.parse(aws).PROVEEDOR_AUTENTICACION).toBe("local");
+        expect(esquemaEntorno.safeParse({ ...aws, PROVEEDOR_AUTENTICACION: "cognito" }).success).toBe(false);
+        const datos = esquemaEntorno.parse({ ...aws, PROVEEDOR_AUTENTICACION: "cognito", COGNITO_EMISOR: "cognito-idp.us-east-2.amazonaws.com/us-east-2_x", COGNITO_CLIENTE: "c" });
+        expect(datos.COGNITO_EMISOR).toBe("https://cognito-idp.us-east-2.amazonaws.com/us-east-2_x");
+    });
+
     it("la API exige sus tres secretos, pero un trabajador (Lambda) no los necesita", () => {
         const { JWT_SECRET: _a, DOC_ENCRYPTION_KEY: _b, DOC_HMAC_PEPPER: _c, ...sinSecretos } = valido();
         expect(esquemaEntorno.safeParse(sinSecretos).success).toBe(false);

@@ -104,3 +104,20 @@ variable "habilitar_waf" {
   description = "Crea el Web ACL en us-east-1 y lo asocia a CloudFront. Cobra por mes y por regla: habilitar con el costo aprobado (docs/adr/0002-waf-dominio-y-tls.md)."
   default     = false
 }
+
+variable "autenticacion" {
+  type        = string
+  description = "\"local\" (JWT firmado por la API) o \"cognito\". La web todavía inicia sesión contra la API: con \"cognito\" deja de poder entrar (docs/adr/0003-autenticacion-con-cognito.md)."
+  default     = "local"
+
+  validation {
+    condition     = contains(["local", "cognito"], var.autenticacion)
+    error_message = "autenticacion debe ser \"local\" o \"cognito\"."
+  }
+}
+
+variable "endpoint_cognito" {
+  type        = bool
+  description = "Endpoint cognito-idp para la API privada con Cognito. Cobra por hora y por zona; sin comprobar que sirva el JWKS."
+  default     = false
+}

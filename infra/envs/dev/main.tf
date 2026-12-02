@@ -29,6 +29,7 @@ module "red" {
   correo_por_cola          = var.correo_api == "cola"
   servicio_endpoint_correo = var.servicio_endpoint_correo
   alb_https                = var.dominio != ""
+  endpoint_cognito         = var.endpoint_cognito && var.autenticacion == "cognito"
 }
 
 module "seguridad" {
@@ -115,26 +116,27 @@ module "computo" {
   # config.js arma DATABASE_URL desde DB_* (DB_USER y DB_PASSWORD llegan como secretos) y,
   # con PROVEEDOR=aws, exige el bucket, la tabla, el tema y la cola que se pasan aquí.
   variables_entorno = {
-    PROVEEDOR              = "aws"
-    PORT                   = "3000"
-    OCR_ENABLED            = "false"
-    DB_HOST                = module.datos.direccion_rds
-    DB_PORT                = "5432"
-    DB_NAME                = "hcm"
-    TABLA_PERFIL_PUBLICO   = module.datos.nombre_tabla_perfil_publico
-    BUCKET_EVIDENCIAS      = module.datos.nombre_bucket_evidencias
-    COGNITO_GRUPO          = module.identidad.id_grupo_usuarios
-    COGNITO_CLIENTE        = module.identidad.id_cliente_web
-    COGNITO_EMISOR         = module.identidad.emisor
-    CORREO_REMITENTE       = var.correo_remitente
-    CORREO_CANAL           = var.correo_api == "cola" ? "cola" : "ses"
-    URL_COLA_CORREO        = module.mensajeria.urls_colas["correo"]
-    URL_COLA_NORMALIZACION = module.mensajeria.urls_colas["normalizacion"]
-    URL_COLA_PROYECCION    = module.mensajeria.urls_colas["proyeccion"]
+    PROVEEDOR               = "aws"
+    PORT                    = "3000"
+    OCR_ENABLED             = "false"
+    DB_HOST                 = module.datos.direccion_rds
+    DB_PORT                 = "5432"
+    DB_NAME                 = "hcm"
+    TABLA_PERFIL_PUBLICO    = module.datos.nombre_tabla_perfil_publico
+    BUCKET_EVIDENCIAS       = module.datos.nombre_bucket_evidencias
+    COGNITO_GRUPO           = module.identidad.id_grupo_usuarios
+    COGNITO_CLIENTE         = module.identidad.id_cliente_web
+    COGNITO_EMISOR          = module.identidad.emisor
+    CORREO_REMITENTE        = var.correo_remitente
+    CORREO_CANAL            = var.correo_api == "cola" ? "cola" : "ses"
+    PROVEEDOR_AUTENTICACION = var.autenticacion
+    URL_COLA_CORREO         = module.mensajeria.urls_colas["correo"]
+    URL_COLA_NORMALIZACION  = module.mensajeria.urls_colas["normalizacion"]
+    URL_COLA_PROYECCION     = module.mensajeria.urls_colas["proyeccion"]
   }
 
-  # La autenticación sigue siendo el JWT local hasta el paso de Cognito: se firma con el
-  # secreto reservado al acceso del veterinario (RN 10).
+  # JWT_SECRET firma la sesión local (autenticacion = "local") y, siempre, el acceso del veterinario a una
+  # mascota (RN 10).
   secretos_entorno = {
     DOC_ENCRYPTION_KEY = module.seguridad.arns_secretos_api["doc-encryption-key"]
     DOC_HMAC_PEPPER    = module.seguridad.arns_secretos_api["doc-hmac-pepper"]

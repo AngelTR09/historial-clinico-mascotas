@@ -158,3 +158,31 @@ run "el_alb_abre_el_443_cuando_tiene_certificado" {
     error_message = "Con certificado, CloudFront entra por 443 y no por 80."
   }
 }
+
+run "el_endpoint_de_cognito_solo_con_la_api_privada_y_pedido" {
+  command = plan
+
+  variables {
+    api_privada      = true
+    correo_por_cola  = true
+    endpoint_cognito = true
+  }
+
+  assert {
+    condition     = contains(keys(aws_vpc_endpoint.interfaz), "cognito-idp")
+    error_message = "Con endpoint_cognito la API privada tiene el endpoint cognito-idp."
+  }
+}
+
+run "sin_api_privada_no_hay_endpoint_de_cognito" {
+  command = plan
+
+  variables {
+    endpoint_cognito = true
+  }
+
+  assert {
+    condition     = !contains(keys(aws_vpc_endpoint.interfaz), "cognito-idp")
+    error_message = "Una API con IP pública llega a Cognito por internet: no se paga el endpoint."
+  }
+}

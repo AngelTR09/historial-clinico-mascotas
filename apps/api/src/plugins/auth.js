@@ -1,10 +1,17 @@
-import { ErrorProhibido, ErrorNoAutorizado } from "../domain/errors.js";
-function tokenBearer(request) {
+import { ErrorProhibido, ErrorNoAutorizado, ErrorServicioNoDisponible } from "../domain/errors.js";
+export function tokenBearer(request) {
     const header = request.headers.authorization;
     if (!header?.startsWith("Bearer ")) {
         throw new ErrorNoAutorizado("Falta el token Bearer");
     }
     return header.slice("Bearer ".length);
+}
+/**
+ * Un token que no vale es un 401. Si no se pudo comprobar (el proveedor de identidad o la base no responden)
+ * es un 503: contestar 401 cerraría la sesión de quien sí la tiene.
+ */
+function errorDeSesion(error) {
+    return error instanceof ErrorServicioNoDisponible ? error : new ErrorNoAutorizado("Token inválido o expirado");
 }
 /** Exige `Authorization: Bearer <token>` de dueño y adjunta `request.idDueno`. */
 export function fabricaExigirDueno(ports) {
@@ -13,8 +20,8 @@ export function fabricaExigirDueno(ports) {
             const { idDueno } = await ports.autenticacion.verifyOwnerToken(tokenBearer(request));
             request.idDueno = idDueno;
         }
-        catch {
-            throw new ErrorNoAutorizado("Token inválido o expirado");
+        catch (error) {
+            throw errorDeSesion(error);
         }
     };
 }
@@ -25,8 +32,8 @@ export function fabricaExigirVeterinario(ports) {
             const { idVeterinario } = await ports.autenticacion.verifyVetToken(tokenBearer(request));
             request.idVeterinario = idVeterinario;
         }
-        catch {
-            throw new ErrorNoAutorizado("Token inválido o expirado");
+        catch (error) {
+            throw errorDeSesion(error);
         }
     };
 }
