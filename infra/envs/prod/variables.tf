@@ -121,3 +121,9 @@ variable "endpoint_cognito" {
   description = "Endpoint cognito-idp para la API privada con Cognito. Cobra por hora y por zona; sin comprobar que sirva el JWKS."
   default     = false
 }
+
+variable "carga_masiva_habilitada" {
+  type        = bool
+  description = "Carga masiva de albergues (segundo incremento, en gris en el PMV): crea su Lambda y la API acepta POST /pets/bulk. Apagada, la ruta responde 503."
+  default     = false
+}

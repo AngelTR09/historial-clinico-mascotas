@@ -8,6 +8,12 @@ describe("prepararEntornoTrabajador", () => {
         expect(entorno).toMatchObject({ PROCESO: "trabajador", DB_USER: "hcm_admin", DB_PASSWORD: "clave" });
     });
 
+    it("trae el pepper solo a la función que lo declara", async () => {
+        const entorno = { ARN_SECRETO_PEPPER: "arn:pepper" };
+        await prepararEntornoTrabajador({ entorno, leerTexto: async (arn) => (arn === "arn:pepper" ? "pepper-de-prueba-123456" : null) });
+        expect(entorno.DOC_HMAC_PEPPER).toBe("pepper-de-prueba-123456");
+    });
+
     it("una función sin base de datos (el notificador) no llama a Secrets Manager", async () => {
         const entorno = {};
         await prepararEntornoTrabajador({ entorno, leerSecreto: async () => { throw new Error("no debe llamarse"); } });

@@ -1,4 +1,4 @@
-import { leerSecretoJson } from "../adapters/aws/secrets-manager-reader.js";
+import { leerSecretoJson, leerSecretoTexto } from "../adapters/aws/secrets-manager-reader.js";
 
 /**
  * Se ejecuta una vez por arranque en frío, ANTES de importar `config.js` (que valida el entorno al
@@ -8,11 +8,15 @@ import { leerSecretoJson } from "../adapters/aws/secrets-manager-reader.js";
  *
  * Es la única excepción a "solo `config.js` lee `process.env`": `entorno` se recibe para poder probarlo.
  */
-export async function prepararEntornoTrabajador({ leerSecreto = leerSecretoJson, entorno = process.env } = {}) {
+export async function prepararEntornoTrabajador({ leerSecreto = leerSecretoJson, leerTexto = leerSecretoTexto, entorno = process.env } = {}) {
     entorno.PROCESO = "trabajador";
     if (entorno.ARN_SECRETO_BD && !entorno.DB_PASSWORD) {
         const { username, password } = await leerSecreto(entorno.ARN_SECRETO_BD);
         entorno.DB_USER = username;
         entorno.DB_PASSWORD = password;
+    }
+    // Solo las funciones que auditan escrituras necesitan el pepper (la IP de la auditoría se guarda como HMAC).
+    if (entorno.ARN_SECRETO_PEPPER && !entorno.DOC_HMAC_PEPPER) {
+        entorno.DOC_HMAC_PEPPER = await leerTexto(entorno.ARN_SECRETO_PEPPER);
     }
 }

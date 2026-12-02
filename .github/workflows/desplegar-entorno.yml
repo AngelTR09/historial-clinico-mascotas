@@ -176,6 +176,7 @@ jobs:
             echo "PREFIJO_SECRETOS=$prefijo"
             echo "PREFIJO_FUNCIONES=$prefijo"
             echo "FAMILIA_TAREA=$(jq -r .nombre_servicio.value <<< "$salidas")"
+            echo "FUNCIONES=$(jq -r '.funciones_lambda.value | join(" ")' <<< "$salidas")"
           } >> "$GITHUB_ENV"
 
       # Desde aquí, lo que antes se hacía a mano después del apply. Cada paso es un script de

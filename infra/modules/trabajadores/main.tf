@@ -1,16 +1,12 @@
-# El proyecto utiliza cuatro funciones Lambda con Node.js para procesar tareas en segundo plano:
-# - Proyector: recibe mensajes de SQS y actualiza la ficha pública en DynamoDB
-#   con datos de PostgreSQL. También permite reconstruir las fichas existentes.
-# - Normalizador: convierte los nombres de vacunas a un formato estándar
-#   y solicita actualizar la ficha pública.
-# - Recordatorios: se ejecuta diariamente mediante EventBridge para buscar vacunas
-#   próximas a vencer, registrar y encolar los avisos pendientes. También vuelve
-#   a encolar las vacunas que no fueron normalizadas.
-# - Notificador: recibe los recordatorios desde SQS y envía los correos mediante SES.
-#   Si falla después de los intentos permitidos, el mensaje pasa a la DLQ.
-# Separar la preparación del recordatorio de su envío permite conservar los mensajes
-# pendientes cuando falla el correo
-# El OCR y la carga masiva de albergues quedan fuera del PMV.
+# Workers asíncronos (stack del proyecto): cuatro Lambdas Node 22.
+#   proyector     SQS proyeccion     Postgres -> DynamoDB (ficha pública); también recarga las existentes
+#   normalizador  SQS normalizacion  texto libre de vacunas -> catálogo canónico; pide reproyectar la ficha
+#   recordatorios EventBridge diario busca vencimientos, ENCOLA los que aún no se despacharon y los anota;
+#                                    también reencola las vacunas que el normalizador nunca atendió
+#   notificador   SQS recordatorios  envía el correo por SES; si falla 3 veces va a la DLQ
+# Separar "encolar" de "notificar" es lo que garantiza que ningún recordatorio se pierda
+# cuando el correo falla (RNF 15 y 18).
+# Del segundo incremento: carga-masiva (SQS carga-masiva -> Postgres), solo si carga_masiva_habilitada. El OCR sigue fuera.
 
 locals {
   funciones = {
@@ -62,14 +58,44 @@ locals {
           Effect   = "Allow"
           Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
           Resource = lookup(var.arns_colas, "correo", "")
-        }] : sentencia if var.correo_por_cola],
+        }] : sentencia if var.correo_por_cola || var.carga_masiva_habilitada],
       )
       entorno = { CORREO_REMITENTE = var.correo_remitente }
     }
   }
 
-  consumen_cola = { for k, f in local.funciones : k => f if f.cola != null }
-  en_vpc        = { for k, f in local.funciones : k => f if f.en_vpc }
+}
+
+locals {
+  # Funciones del segundo incremento: solo existen en los entornos que las habilitan.
+  opcionales = {
+    "carga-masiva" = {
+      cola         = "carga-masiva"
+      en_vpc       = true
+      timeout      = 120 # un lote de 100 debe terminar en menos de 60 s; la visibilidad de la cola es 720
+      memoria      = 256
+      lote         = 1 # cada mensaje ya es un lote de hasta 100 mascotas
+      concurrencia = 2
+      extra = [
+        { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = [var.arn_secreto_bd, var.arn_secreto_pepper] },
+        # Pide la ficha de cada mascota creada y encola el correo de resultado para el notificador.
+        { Effect = "Allow", Action = "sqs:SendMessage", Resource = [var.arns_colas["proyeccion"], lookup(var.arns_colas, "correo", "")] },
+      ]
+      entorno = {
+        URL_COLA_PROYECCION = var.urls_colas["proyeccion"]
+        URL_COLA_CORREO     = lookup(var.urls_colas, "correo", "")
+        ARN_SECRETO_PEPPER  = var.arn_secreto_pepper
+      }
+    }
+  }
+  habilitadas = { "carga-masiva" = var.carga_masiva_habilitada }
+  todas       = merge(local.funciones, { for k, f in local.opcionales : k => f if local.habilitadas[k] })
+
+  # La cola de correo la llenan la API (CORREO_CANAL=cola) o las funciones que corren en la VPC.
+  consume_correo = var.correo_por_cola || var.carga_masiva_habilitada
+
+  consumen_cola = { for k, f in local.todas : k => f if f.cola != null }
+  en_vpc        = { for k, f in local.todas : k => f if f.en_vpc }
 }
 
 # Errores de invocaciones asíncronas (p. ej. el barrido diario) quedan guardados aquí.
@@ -82,7 +108,7 @@ resource "aws_sqs_queue" "fallidos_lambda" {
 }
 
 resource "aws_cloudwatch_log_group" "funcion" {
-  for_each = local.funciones
+  for_each = local.todas
 
   name              = "/aws/lambda/${var.nombre_proyecto}-${replace(each.key, "_", "-")}"
   retention_in_days = var.dias_logs
@@ -92,7 +118,7 @@ resource "aws_cloudwatch_log_group" "funcion" {
 }
 
 resource "aws_iam_role" "funcion" {
-  for_each = local.funciones
+  for_each = local.todas
 
   name = "${var.nombre_proyecto}-${replace(each.key, "_", "-")}"
 
@@ -109,7 +135,7 @@ resource "aws_iam_role" "funcion" {
 }
 
 resource "aws_iam_role_policy_attachment" "basica" {
-  for_each = local.funciones
+  for_each = local.todas
 
   role       = aws_iam_role.funcion[each.key].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
@@ -123,7 +149,7 @@ resource "aws_iam_role_policy_attachment" "vpc" {
 }
 
 resource "aws_iam_role_policy" "funcion" {
-  for_each = local.funciones
+  for_each = local.todas
 
   name = "permisos-minimos"
   role = aws_iam_role.funcion[each.key].id
@@ -152,7 +178,7 @@ resource "aws_lambda_function" "funcion" {
   #checkov:skip=CKV_AWS_115:Sin concurrencia reservada: una cuenta nueva solo tiene 10 de concurrencia y reservar impide crear la funcion; el limite real es maximum_concurrency de la fuente SQS (protege a RDS)
   #checkov:skip=CKV_AWS_117:El notificador solo habla con SES y SQS: meterlo en la VPC exigiria endpoints de interfaz mas
   #checkov:skip=CKV_AWS_272:Sin firma de codigo: el paquete lo construye y sube el pipeline de GitHub Actions
-  for_each = local.funciones
+  for_each = local.todas
 
   function_name = "${var.nombre_proyecto}-${replace(each.key, "_", "-")}"
   role          = aws_iam_role.funcion[each.key].arn
@@ -209,19 +235,19 @@ resource "aws_lambda_event_source_mapping" "cola" {
 
   function_name                      = aws_lambda_function.funcion[each.key].arn
   event_source_arn                   = var.arns_colas[each.value.cola]
-  batch_size                         = 10
+  batch_size                         = lookup(each.value, "lote", 10)
   maximum_batching_window_in_seconds = 5
   function_response_types            = ["ReportBatchItemFailures"]
 
   scaling_config {
-    maximum_concurrency = 5
+    maximum_concurrency = lookup(each.value, "concurrencia", 5)
   }
 }
 
-# Correo de la API a través de la cola (CORREO_CANAL=cola). Sin ventana de espera: es el código con el que
+# Correo a través de la cola (de la API con CORREO_CANAL=cola, o de las funciones en la VPC). Sin ventana de espera: es el código con el que
 # la persona está intentando entrar.
 resource "aws_lambda_event_source_mapping" "correo" {
-  count = var.correo_por_cola ? 1 : 0
+  count = local.consume_correo ? 1 : 0
 
   function_name           = aws_lambda_function.funcion["notificador"].arn
   event_source_arn        = var.arns_colas["correo"]

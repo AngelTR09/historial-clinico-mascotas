@@ -1,12 +1,12 @@
-# Se configuran las colas SQS con sus respectivas colas de mensajes fallidos (DLQ)
-# y un tema SNS para las alertas. Si un recordatorio
-# no logra procesarse después de maximo_recepciones recepciones, pasa a la DLQ.
-
-# El PMV utiliza tres colas. Las de OCR y carga masiva de albergues quedan
-# para una segunda etapa y podrán agregarse al conjunto cuando se necesiten.
+# Colas SQS con su DLQ y el tema SNS de alertas. El PDF exige que un recordatorio no se pierda
+# aunque el servicio de notificaciones falle (RNF 15 y 18): el mensaje reintenta
+# `maximo_recepciones` veces y luego queda guardado en la DLQ.
+#
+# Las colas existen siempre (sin mensajes no cobran). La de carga masiva solo tiene consumidor cuando el
+# entorno la habilita (módulo trabajadores).
 
 locals {
-  colas = toset(["normalizacion", "proyeccion", "recordatorios", "correo"])
+  colas = toset(["normalizacion", "proyeccion", "recordatorios", "correo", "carga-masiva"])
 
   # La cola de correo lleva el destinatario y, en el inicio de sesión, un código que vence en 15 minutos: no se
   # guarda días. Su visibilidad es corta (6 veces el tiempo del notificador) para que un reintento no tarde 12 minutos.
