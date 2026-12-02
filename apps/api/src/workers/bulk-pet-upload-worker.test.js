@@ -81,3 +81,27 @@ describe("carga masiva: reintentos del mismo lote (SQS entrega al menos una vez)
         expect(intentos).toBe(2);
     });
 });
+
+describe("carga masiva: 100 expedientes de un albergue", () => {
+    it("se crean, proyectan y auditan en menos de 60 s", async () => {
+        const owner = await crearDuenoAislado(rastreador);
+        const { ports, notificados } = puertosFalsos();
+        let proyecciones = 0;
+        let manejador;
+        registrarTrabajadorCargaMasivaMascotas({ ...ports, cola: { enqueue: async () => void (proyecciones += 1), subscribe: (_tema, fn) => (manejador = fn) } });
+        const trabajo = { idTrabajo: randomUUID(), idDueno: owner.id, mascotas: Array.from({ length: 100 }, (_, i) => ({ nombre: `Expediente${i}`, especie: i % 2 ? "gato" : "perro" })) };
+
+        const inicio = performance.now();
+        await manejador(trabajo);
+        const segundos = (performance.now() - inicio) / 1000;
+
+        const filas = await db.select({ id: mascotas.id }).from(mascotas).where(eq(mascotas.idDueno, owner.id));
+        rastreador.petIds.push(...filas.map((fila) => fila.id));
+        expect(filas).toHaveLength(100);
+        expect(proyecciones).toBe(100);
+        expect(notificados[0]?.data).toMatchObject({ total: 100, exitosas: 100, fallidas: 0 });
+        // Medido contra PostgreSQL local: comprueba el trabajador, no la latencia de Lambda, SQS ni RDS.
+        console.info(`[carga-masiva] 100 expedientes en ${segundos.toFixed(2)} s`);
+        expect(segundos).toBeLessThan(60);
+    }, 90_000);
+});
