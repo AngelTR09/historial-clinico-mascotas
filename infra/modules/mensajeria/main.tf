@@ -2,11 +2,11 @@
 # aunque el servicio de notificaciones falle (RNF 15 y 18): el mensaje reintenta
 # `maximo_recepciones` veces y luego queda guardado en la DLQ.
 #
-# Las colas existen siempre (sin mensajes no cobran). La de carga masiva solo tiene consumidor cuando el
-# entorno la habilita (módulo trabajadores).
+# Las colas existen siempre (sin mensajes no cobran). Las de OCR y carga masiva solo tienen consumidor
+# cuando el entorno las habilita (módulo trabajadores).
 
 locals {
-  colas = toset(["normalizacion", "proyeccion", "recordatorios", "correo", "carga-masiva"])
+  colas = toset(["normalizacion", "proyeccion", "recordatorios", "correo", "ocr", "carga-masiva"])
 
   # La cola de correo lleva el destinatario y, en el inicio de sesión, un código que vence en 15 minutos: no se
   # guarda días. Su visibilidad es corta (6 veces el tiempo del notificador) para que un reintento no tarde 12 minutos.

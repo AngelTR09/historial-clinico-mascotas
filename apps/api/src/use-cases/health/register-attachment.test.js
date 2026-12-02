@@ -68,3 +68,26 @@ describe("registrarAdjunto: cuota de OCR", () => {
         expect(topicosEncolados).toEqual([]);
     });
 });
+
+describe("registrarAdjunto: OCR apagado y clave del archivo", () => {
+    it("con el OCR no disponible guarda la evidencia como omitida y no encola", async () => {
+        const { idDueno, idMascota } = await crearDuenoYMascotaAislados(rastreador);
+        const idEvento = await crearEventoSaludAislado(rastreador, { idMascota, idDueno });
+        const { ports, topicosEncolados } = puertosFalsos();
+        const adjunto = await registrarAdjunto(ports, idDueno, { idEvento, claveS3: `attachments/${idEvento}/apagado.png`, mime: "image/png", tamanoBytes: 10 }, { ocrDisponible: false });
+        idsAdjuntosCreados.push(adjunto.id);
+        expect(adjunto.estadoOcr).toBe("omitido");
+        expect(topicosEncolados).toEqual([]);
+    });
+
+    // La comprobación de la clave no depende del OCR: vale apagado y encendido.
+    it.each([true, false])("con ocrDisponible=%s rechaza la clave de otro evento sin guardar ni encolar", async (ocrDisponible) => {
+        const { idDueno, idMascota } = await crearDuenoYMascotaAislados(rastreador);
+        const idEvento = await crearEventoSaludAislado(rastreador, { idMascota, idDueno });
+        const { ports, topicosEncolados } = puertosFalsos();
+        const ajena = "attachments/00000000-0000-4000-8000-000000000000/ajeno.png";
+        await expect(registrarAdjunto(ports, idDueno, { idEvento, claveS3: ajena, mime: "image/png", tamanoBytes: 10 }, { ocrDisponible })).rejects.toThrow(/no corresponde/);
+        expect(topicosEncolados).toEqual([]);
+        expect(await db.select().from(adjuntos).where(eq(adjuntos.idEvento, idEvento))).toEqual([]);
+    });
+});

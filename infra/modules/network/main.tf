@@ -22,7 +22,7 @@ locals {
     ["ecr.api", "ecr.dkr", "logs", "secretsmanager", "sqs"],
     compact([var.servicio_endpoint_correo, var.endpoint_cognito ? "cognito-idp" : ""]),
   ) : toset([])
-  endpoints = setunion(var.endpoints_interfaz, local.endpoints_de_la_api)
+  endpoints = setunion(var.endpoints_interfaz, local.endpoints_de_la_api, var.endpoint_textract ? ["textract"] : [])
 }
 
 locals {

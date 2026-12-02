@@ -29,6 +29,7 @@
     "@aws-sdk/client-sesv2": "^3.1158.0",
     "@aws-sdk/client-sns": "^3.1155.0",
     "@aws-sdk/client-sqs": "^3.1155.0",
+    "@aws-sdk/client-textract": "^3.1177.0",
     "@aws-sdk/lib-dynamodb": "^3.1155.0",
     "@aws-sdk/s3-request-presigner": "^3.1155.0",
     "@fastify/cors": "^10.0.2",

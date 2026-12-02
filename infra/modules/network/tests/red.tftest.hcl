@@ -186,3 +186,16 @@ run "sin_api_privada_no_hay_endpoint_de_cognito" {
     error_message = "Una API con IP pública llega a Cognito por internet: no se paga el endpoint."
   }
 }
+
+run "el_endpoint_de_textract_solo_con_ocr" {
+  command = plan
+
+  variables {
+    endpoint_textract = true
+  }
+
+  assert {
+    condition     = toset(keys(aws_vpc_endpoint.interfaz)) == toset(["secretsmanager", "sqs", "textract"])
+    error_message = "Con OCR la VPC necesita además el endpoint de Textract."
+  }
+}

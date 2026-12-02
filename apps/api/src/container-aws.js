@@ -17,7 +17,8 @@ import { buscarCuentaPorSub } from "./use-cases/accounts/cognito-accounts.js";
  * Quedan locales a propósito, hasta su propio paso:
  *   - `autenticacion`: JWT firmado con `JWT_SECRET` mientras `PROVEEDOR_AUTENTICACION=local`. Con
  *     `cognito` se verifican los tokens del user pool; falta que la web inicie sesión contra Cognito.
- *   - `ocr`: simulado. El OCR está diferido en el PMV (`OCR_ENABLED=false`).
+ *   - `ocr`: simulado en la API, que nunca lo llama. Con `OCR_ENABLED=true` la API encola y la Lambda
+ *     `ocr` usa Textract; el OCR es del segundo incremento y está apagado por defecto.
  *
  * La API solo pide el proyector (`projector`); lo consume la Lambda `proyector`. El correo sale
  * por SES: directo desde la API o, con `CORREO_CANAL=cola`, a través del notificador.
@@ -33,8 +34,9 @@ function construirAutenticacion() {
 export function construirPuertosAws() {
     const almacenamiento = new AdaptadorAlmacenamientoS3({ bucket: config.BUCKET_EVIDENCIAS });
     const cola = new AdaptadorColaSqs({
-        urls: { normalizer: config.URL_COLA_NORMALIZACION, projector: config.URL_COLA_PROYECCION, [TEMA_CORREO]: config.URL_COLA_CORREO, "bulk-pet-upload": config.URL_COLA_CARGA_MASIVA },
-        temasOmitidos: ["ocr"],
+        urls: { normalizer: config.URL_COLA_NORMALIZACION, projector: config.URL_COLA_PROYECCION, [TEMA_CORREO]: config.URL_COLA_CORREO, "bulk-pet-upload": config.URL_COLA_CARGA_MASIVA, ocr: config.URL_COLA_OCR },
+        // Con el OCR apagado no hay quien consuma el tema: se descarta en lugar de fallar.
+        temasOmitidos: config.OCR_ENABLED ? [] : ["ocr"],
     });
     return {
         almacenamiento,

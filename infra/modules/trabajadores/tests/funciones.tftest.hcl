@@ -175,3 +175,58 @@ run "con_carga_masiva_hay_funcion_en_la_vpc_y_el_correo_sale_por_cola" {
     error_message = "Mínimo privilegio: lee sus dos secretos y encola; no envía correo ni toca DynamoDB."
   }
 }
+
+run "sin_habilitarlo_no_existe_el_ocr" {
+  command = plan
+
+  assert {
+    condition     = !contains(keys(aws_lambda_function.funcion), "ocr")
+    error_message = "OCR apagado por defecto (política de costos)."
+  }
+}
+
+run "con_ocr_la_funcion_va_en_la_vpc_con_permisos_minimos" {
+  command = apply
+
+  variables {
+    ocr_habilitado           = true
+    arn_bucket_evidencias    = "arn:aws:s3:::hcm-evidencias-123456789012"
+    nombre_bucket_evidencias = "hcm-evidencias-123456789012"
+    arns_colas = {
+      proyeccion    = "arn:aws:sqs:us-east-1:123456789012:hcm-proyeccion"
+      normalizacion = "arn:aws:sqs:us-east-1:123456789012:hcm-normalizacion"
+      recordatorios = "arn:aws:sqs:us-east-1:123456789012:hcm-recordatorios"
+      ocr           = "arn:aws:sqs:us-east-1:123456789012:hcm-ocr"
+    }
+  }
+
+  assert {
+    condition     = length(aws_lambda_function.funcion["ocr"].vpc_config) == 1 && aws_lambda_function.funcion["ocr"].environment[0].variables["OCR_ENABLED"] == "true" && aws_lambda_function.funcion["ocr"].environment[0].variables["BUCKET_EVIDENCIAS"] == "hcm-evidencias-123456789012"
+    error_message = "El OCR corre en la VPC y sabe de qué bucket lee."
+  }
+
+  assert {
+    condition     = aws_lambda_event_source_mapping.cola["ocr"].event_source_arn == var.arns_colas["ocr"] && aws_lambda_event_source_mapping.cola["ocr"].scaling_config[0].maximum_concurrency == 2
+    error_message = "Consume la cola ocr con concurrencia acotada."
+  }
+
+  assert {
+    condition     = strcontains(aws_iam_role_policy.funcion["ocr"].policy, "textract:DetectDocumentText") && strcontains(aws_iam_role_policy.funcion["ocr"].policy, "arn:aws:s3:::hcm-evidencias-123456789012/*") && !strcontains(aws_iam_role_policy.funcion["ocr"].policy, "s3:PutObject") && !strcontains(aws_iam_role_policy.funcion["ocr"].policy, "dynamodb:")
+    error_message = "El OCR solo detecta texto y lee las evidencias."
+  }
+
+  assert {
+    condition     = length(aws_lambda_event_source_mapping.correo) == 0
+    error_message = "El OCR no envía correo."
+  }
+}
+
+run "rechaza_ocr_sin_bucket" {
+  command = plan
+
+  variables {
+    ocr_habilitado = true
+  }
+
+  expect_failures = [var.ocr_habilitado]
+}

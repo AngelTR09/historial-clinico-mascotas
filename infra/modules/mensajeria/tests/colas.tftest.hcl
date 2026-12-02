@@ -18,8 +18,8 @@ run "cada_cola_tiene_dlq_y_tres_intentos" {
   command = apply
 
   assert {
-    condition     = length(aws_sqs_queue.cola) == 5 && length(aws_sqs_queue.fallidos) == 5
-    error_message = "Cada una de las cinco colas debe tener su DLQ."
+    condition     = length(aws_sqs_queue.cola) == 6 && length(aws_sqs_queue.fallidos) == 6
+    error_message = "Cada una de las seis colas debe tener su DLQ."
   }
 
   assert {

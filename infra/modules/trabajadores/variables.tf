@@ -116,3 +116,26 @@ variable "arn_secreto_pepper" {
   description = "ARN del secreto doc-hmac-pepper, con el que se guarda la IP de la auditoría."
   default     = ""
 }
+
+variable "ocr_habilitado" {
+  type        = bool
+  description = "Crea la Lambda ocr con Textract (segundo incremento). Textract cobra por página."
+  default     = false
+
+  validation {
+    condition     = !var.ocr_habilitado || (var.arn_bucket_evidencias != "" && var.nombre_bucket_evidencias != "")
+    error_message = "El OCR lee las evidencias: necesita arn_bucket_evidencias y nombre_bucket_evidencias."
+  }
+}
+
+variable "arn_bucket_evidencias" {
+  type        = string
+  description = "ARN del bucket de evidencias que lee el OCR."
+  default     = ""
+}
+
+variable "nombre_bucket_evidencias" {
+  type        = string
+  description = "Nombre del bucket de evidencias que lee el OCR."
+  default     = ""
+}

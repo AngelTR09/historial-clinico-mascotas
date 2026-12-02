@@ -46,6 +46,7 @@ export const esquemaEntorno = z
     // notificador, para una subred privada sin NAT ni endpoint de SES).
     CORREO_CANAL: z.enum(["ses", "cola"]).default("ses"),
     URL_COLA_CORREO: z.string().url().optional(),
+    URL_COLA_OCR: z.string().url().optional(),
     // Carga masiva de albergues en AWS: apagada, `POST /pets/bulk` responde 503.
     CARGA_MASIVA_ENABLED: z
         .string()
@@ -89,6 +90,9 @@ export const esquemaEntorno = z
             if (!datos[clave]) {
                 contexto.addIssue({ code: "custom", path: [clave], message: `${clave} es obligatoria con PROVEEDOR=aws` });
             }
+        }
+        if (datos.OCR_ENABLED && !datos.URL_COLA_OCR) {
+            contexto.addIssue({ code: "custom", path: ["URL_COLA_OCR"], message: "URL_COLA_OCR es obligatoria con OCR_ENABLED=true" });
         }
         if (datos.CARGA_MASIVA_ENABLED && !datos.URL_COLA_CARGA_MASIVA) {
             contexto.addIssue({ code: "custom", path: ["URL_COLA_CARGA_MASIVA"], message: "URL_COLA_CARGA_MASIVA es obligatoria con CARGA_MASIVA_ENABLED=true" });

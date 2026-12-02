@@ -1,4 +1,4 @@
-# Workers asíncronos (stack del proyecto): cuatro Lambdas Node 22.
+# Workers asíncronos (stack del proyecto): Lambdas Node 22. Siempre existen cuatro:
 #   proyector     SQS proyeccion     Postgres -> DynamoDB (ficha pública); también recarga las existentes
 #   normalizador  SQS normalizacion  texto libre de vacunas -> catálogo canónico; pide reproyectar la ficha
 #   recordatorios EventBridge diario busca vencimientos, ENCOLA los que aún no se despacharon y los anota;
@@ -6,7 +6,9 @@
 #   notificador   SQS recordatorios  envía el correo por SES; si falla 3 veces va a la DLQ
 # Separar "encolar" de "notificar" es lo que garantiza que ningún recordatorio se pierda
 # cuando el correo falla (RNF 15 y 18).
-# Del segundo incremento: carga-masiva (SQS carga-masiva -> Postgres), solo si carga_masiva_habilitada. El OCR sigue fuera.
+# Del segundo incremento, solo en los entornos que las habilitan:
+#   ocr           SQS ocr           Textract lee la evidencia en S3 -> Postgres (ocr_habilitado)
+#   carga-masiva  SQS carga-masiva  crea el lote de mascotas de un albergue -> Postgres (carga_masiva_habilitada)
 
 locals {
   funciones = {
@@ -69,6 +71,22 @@ locals {
 locals {
   # Funciones del segundo incremento: solo existen en los entornos que las habilitan.
   opcionales = {
+    ocr = {
+      cola         = "ocr"
+      en_vpc       = true
+      timeout      = 60
+      memoria      = 256
+      lote         = 1 # una evidencia por invocación: Textract tarda segundos y se cobra por página
+      concurrencia = 2 # Textract limita las llamadas por segundo
+      extra = [
+        { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = var.arn_secreto_bd },
+        # DetectDocumentText no admite permisos por recurso.
+        { Effect = "Allow", Action = "textract:DetectDocumentText", Resource = "*" },
+        # Textract lee el archivo con los permisos de la función; la clave de datos ya está permitida a todas.
+        { Effect = "Allow", Action = "s3:GetObject", Resource = "${var.arn_bucket_evidencias}/*" },
+      ]
+      entorno = { OCR_ENABLED = "true", BUCKET_EVIDENCIAS = var.nombre_bucket_evidencias }
+    }
     "carga-masiva" = {
       cola         = "carga-masiva"
       en_vpc       = true
@@ -88,7 +106,7 @@ locals {
       }
     }
   }
-  habilitadas = { "carga-masiva" = var.carga_masiva_habilitada }
+  habilitadas = { ocr = var.ocr_habilitado, "carga-masiva" = var.carga_masiva_habilitada }
   todas       = merge(local.funciones, { for k, f in local.opcionales : k => f if local.habilitadas[k] })
 
   # La cola de correo la llenan la API (CORREO_CANAL=cola) o las funciones que corren en la VPC.
