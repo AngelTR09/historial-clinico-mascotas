@@ -1,12 +1,12 @@
 import { esquemaCreacionDueno } from "@hcm/shared";
 import { db } from "../db/client.js";
 import { duenos } from "../db/schema.js";
-import { fabricaExigirDueno } from "../plugins/auth.js";
+import { fabricaExigirDueno, fabricaExigirSesionLocal } from "../plugins/auth.js";
 import { registrarDueno } from "../use-cases/accounts/register-owner.js";
 import { eq } from "drizzle-orm";
 export async function rutasDuenos(app, opts) {
     const exigirDueno = fabricaExigirDueno(opts.ports);
-    app.post("/owners", async (request, reply) => {
+    app.post("/owners", { preHandler: fabricaExigirSesionLocal(opts.ports) }, async (request, reply) => {
         const input = esquemaCreacionDueno.parse(request.body);
         const result = await registrarDueno(opts.ports, input);
         reply.code(201);

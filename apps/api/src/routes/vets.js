@@ -3,13 +3,13 @@ import { eq } from "drizzle-orm";
 import { registrarAuditoria } from "../audit/record-audit.js";
 import { db } from "../db/client.js";
 import { veterinarios } from "../db/schema.js";
-import { fabricaExigirVeterinario } from "../plugins/auth.js";
+import { fabricaExigirSesionLocal, fabricaExigirVeterinario } from "../plugins/auth.js";
 import { registrarMascotaPorVeterinario } from "../use-cases/vets/register-pet-by-vet.js";
 import { registrarVeterinario } from "../use-cases/accounts/register-vet.js";
 import { solicitarAccesoVeterinarioMascota } from "../use-cases/vets/request-vet-pet-access.js";
 export async function rutasVeterinarios(app, opts) {
     const exigirVeterinario = fabricaExigirVeterinario(opts.ports);
-    app.post("/vets", async (request, reply) => {
+    app.post("/vets", { preHandler: fabricaExigirSesionLocal(opts.ports) }, async (request, reply) => {
         const input = esquemaCreacionVeterinario.parse(request.body);
         const result = await registrarVeterinario(opts.ports, input);
         reply.code(201);

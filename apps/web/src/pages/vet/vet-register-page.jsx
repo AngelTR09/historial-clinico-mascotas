@@ -4,8 +4,8 @@ import { esquemaCreacionVeterinario } from "@hcm/shared";
 import { z } from "zod";
 import { Stethoscope } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
-import { api } from "../../api/client";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { proveedorSesion, SESION_POR_ROL } from "../../lib/sesion";
 import { PlantillaAutenticacion } from "../../components/ui/auth-layout";
 import { CamposContrasena } from "../../components/auth/password-fields";
 import { claseBoton } from "../../components/ui/boton";
@@ -19,17 +19,43 @@ const OPCIONES_PAIS = CODIGOS_PAIS.map((codigo) => ({ codigo, nombre: nombresPai
 const CLASE_INPUT = "w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus";
 export function PaginaRegistroVeterinario() {
     const navigate = useNavigate();
-    const { register, handleSubmit, formState: { errors }, } = useForm({ resolver: zodResolver(esquemaFormulario), defaultValues: { pais: "PE" } });
+    const { state } = useLocation();
+    // Con Cognito: la persona ya tiene usuario y contraseña, y solo faltan sus datos profesionales.
+    const completar = state?.completar ? state : null;
+    const { register, handleSubmit, formState: { errors }, } = useForm({
+        resolver: zodResolver(esquemaFormulario),
+        defaultValues: {
+            pais: "PE",
+            ...(completar ? { correo: completar.correo, contrasena: completar.contrasena, confirmarContrasena: completar.contrasena } : {}),
+        },
+    });
     const mutation = useMutation({
-        mutationFn: ({ confirmarContrasena: _confirmacion, ...input }) => api.post("/vets", input),
-        // La cuenta nace inactiva y pendiente de aprobación: primero se verifica el correo.
-        onSuccess: (_datos, valores) => navigate("/verificar", { state: { rol: "veterinario", correo: valores.correo.trim().toLowerCase() } }),
+        mutationFn: async ({ confirmarContrasena: _confirmacion, ...input }) => {
+            const proveedor = await proveedorSesion();
+            if (completar) {
+                const { correo, contrasena, ...datos } = input;
+                return { sesion: await proveedor.completar({ rol: "veterinario", datos, correo, contrasena }) };
+            }
+            return { estado: await proveedor.registrar("veterinario", input) };
+        },
+        onSuccess: ({ sesion, estado }, valores) => {
+            if (sesion) {
+                SESION_POR_ROL[sesion.rol].guardar(sesion.token);
+                navigate(sesion.rol === "veterinario" ? "/vet/dashboard" : "/dashboard");
+                return;
+            }
+            // La cuenta nace inactiva y pendiente de aprobación: primero se verifica el correo.
+            navigate("/verificar", { state: { rol: "veterinario", correo: valores.correo.trim().toLowerCase(), ...estado } });
+        },
     });
     return (<PlantillaAutenticacion imagen="/img/veterinario-portada.webp" altImagen="Veterinaria sonriendo con una tableta en su consultorio" icono={Stethoscope} titulo="Cuenta de veterinario" subtitulo="Registra tu licencia profesional. Tu cuenta queda en revisión hasta que el equipo de Historial Clínico Mascotas la apruebe." pie={<div className="flex flex-col items-center gap-1">
           <Link to="/login" state={{ rol: "veterinario" }} className="text-sm text-ink-soft hover:text-ink">¿Ya tienes cuenta? Inicia sesión</Link>
-          <Link to="/" className="text-sm text-ink-soft hover:text-ink">Soy dueño de una mascota</Link>
+          <Link to={completar ? "/register" : "/"} state={completar} className="text-sm text-ink-soft hover:text-ink">Soy dueño de una mascota</Link>
         </div>}>
       <form className="space-y-4" onSubmit={handleSubmit((values) => mutation.mutate(values))}>
+        {completar && (<p role="status" className="text-sm text-ink-soft">
+            {completar.motivo ?? "Tu correo ya está confirmado. Completa tus datos profesionales para terminar el registro."}
+          </p>)}
         <div>
           <label className="mb-2 block text-sm font-medium text-ink">País de tu licencia</label>
           <select className={CLASE_INPUT} {...register("pais")}>
@@ -62,11 +88,11 @@ export function PaginaRegistroVeterinario() {
 
         <div>
           <label htmlFor="correo" className="mb-2 block text-sm font-medium text-ink">Correo</label>
-          <Entrada id="correo" type="email" autoComplete="username" className={CLASE_INPUT} {...register("correo")} {...entrada("correo")}/>
+          <Entrada id="correo" type="email" autoComplete="username" readOnly={Boolean(completar)} className={CLASE_INPUT} {...register("correo")} {...entrada("correo")}/>
           {errors.correo && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.correo.message}</p>}
         </div>
 
-        <CamposContrasena register={register} errors={errors}/>
+        {!completar && <CamposContrasena register={register} errors={errors}/>}
 
         {mutation.isError && <p className="text-sm text-clay-ink">{mutation.error.message}</p>}
 

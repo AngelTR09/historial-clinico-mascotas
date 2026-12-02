@@ -188,3 +188,9 @@ variable "arn_certificado" {
   description = "Certificado de ACM, en la región del ALB, del nombre con el que CloudFront le habla."
   default     = null
 }
+
+variable "arns_grupos_usuarios" {
+  type        = list(string)
+  description = "User pools de Cognito en los que la API pone a cada usuario en el grupo de su rol. Vacío con la autenticación local."
+  default     = []
+}

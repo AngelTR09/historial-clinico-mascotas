@@ -1,10 +1,18 @@
+import { esquemaCreacionDueno, esquemaCreacionVeterinario } from "@hcm/shared";
 import { and, eq, sql } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
 import { db } from "../../db/client.js";
 import { duenos, veterinarios } from "../../db/schema.js";
 import { esViolacionDeUnicidad } from "../../domain/db-errors.js";
 import { ErrorConflicto, ErrorNoEncontrado } from "../../domain/errors.js";
+import { registrarDueno } from "./register-owner.js";
+import { registrarVeterinario } from "./register-vet.js";
 
 const TABLAS = { dueno: duenos, veterinario: veterinarios };
+const ALTAS = {
+    dueno: { esquema: esquemaCreacionDueno, registrar: async (ports, input, opciones) => (await registrarDueno(ports, input, opciones)).idDueno },
+    veterinario: { esquema: esquemaCreacionVeterinario, registrar: async (ports, input, opciones) => (await registrarVeterinario(ports, input, opciones)).veterinario.id },
+};
 
 /** Id de la cuenta (dueño o veterinario) vinculada a ese usuario de Cognito, o `null`. */
 export async function buscarCuentaPorSub(rol, sub) {
@@ -49,4 +57,20 @@ export async function vincularCuentaCognito({ rol, sub, correo }) {
         throw error;
     }
     return { idCuenta: cuenta.id };
+}
+
+/**
+ * Alta de quien ya confirmó su correo en Cognito y todavía no tiene cuenta. El correo es el del token, no el que
+ * mande el navegador. La cuenta guarda el hash de una contraseña aleatoria que nadie conoce: la contraseña real
+ * vive en Cognito, y si se volviera al inicio de sesión local esta cuenta no abriría con ninguna.
+ * Repetir la llamada devuelve la misma cuenta.
+ */
+export async function registrarCuentaCognito(ports, { rol, datos, sub, correo }) {
+    const existente = await buscarCuentaPorSub(rol, sub);
+    if (existente) {
+        return { idCuenta: existente };
+    }
+    const contrasena = `Aa1!${randomBytes(32).toString("base64url")}`;
+    const input = ALTAS[rol].esquema.parse({ ...datos, correo, contrasena });
+    return { idCuenta: await ALTAS[rol].registrar(ports, input, { identidadCognito: { sub } }) };
 }

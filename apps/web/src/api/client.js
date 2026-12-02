@@ -1,4 +1,5 @@
 import { obtenerToken } from "../lib/auth-storage";
+import { tokenVigente } from "../lib/sesion/vigente";
 const URL_API = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 export class ErrorApi extends Error {
     status;
@@ -26,7 +27,7 @@ export function esFalloTransitorio(err) {
     return err instanceof TypeError || err?.name === "TimeoutError" || err?.name === "AbortError";
 }
 async function solicitar(ruta, opciones) {
-    const token = opciones?.token !== undefined ? opciones.token : obtenerToken();
+    const token = await tokenVigente(opciones?.token !== undefined ? opciones.token : obtenerToken());
     const respuesta = await fetch(`${URL_API}${ruta}`, {
         signal: AbortSignal.timeout(MILISEGUNDOS_MAXIMOS_DE_ESPERA),
         ...opciones,

@@ -3,8 +3,8 @@ import { esquemaBaseCreacionDueno, TIPOS_DOCUMENTO, validarDocumento } from "@hc
 import { z } from "zod";
 import { UserPlus } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
-import { api } from "../../api/client";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { proveedorSesion, SESION_POR_ROL } from "../../lib/sesion";
 import { PlantillaAutenticacion } from "../../components/ui/auth-layout";
 import { CamposContrasena } from "../../components/auth/password-fields";
 import { claseBoton } from "../../components/ui/boton";
@@ -17,21 +17,44 @@ const esquemaFormulario = esquemaBaseCreacionDueno
     .refine((datos) => datos.contrasena === datos.confirmarContrasena, { message: "Las contraseñas no coinciden", path: ["confirmarContrasena"] });
 export function PaginaRegistro() {
     const navigate = useNavigate();
+    const { state } = useLocation();
+    // Con Cognito: la persona ya tiene usuario y contraseña, y solo faltan sus datos.
+    const completar = state?.completar ? state : null;
     const { register, handleSubmit, control, formState: { errors }, } = useForm({
         resolver: resolverConDocumento(esquemaFormulario),
-        defaultValues: { tipoDocumento: "DNI" },
+        defaultValues: {
+            tipoDocumento: "DNI",
+            ...(completar ? { correo: completar.correo, contrasena: completar.contrasena, confirmarContrasena: completar.contrasena } : {}),
+        },
     });
     const tipoDocumento = useWatch({ control, name: "tipoDocumento" }) ?? "DNI";
     const mutation = useMutation({
-        mutationFn: ({ confirmarContrasena: _confirmacion, ...input }) => api.post("/owners", input),
-        // La cuenta nace inactiva: el siguiente paso es el código que llega al correo.
-        onSuccess: (_datos, valores) => navigate("/verificar", { state: { rol: "dueno", correo: valores.correo.trim().toLowerCase(), contrasena: valores.contrasena } }),
+        mutationFn: async ({ confirmarContrasena: _confirmacion, ...input }) => {
+            const proveedor = await proveedorSesion();
+            if (completar) {
+                const { correo, contrasena, ...datos } = input;
+                return { sesion: await proveedor.completar({ rol: "dueno", datos, correo, contrasena }) };
+            }
+            return { estado: await proveedor.registrar("dueno", input) };
+        },
+        onSuccess: ({ sesion, estado }, valores) => {
+            if (sesion) {
+                SESION_POR_ROL[sesion.rol].guardar(sesion.token);
+                navigate(sesion.rol === "veterinario" ? "/vet/dashboard" : "/dashboard");
+                return;
+            }
+            // La cuenta nace inactiva: el siguiente paso es el código que llega al correo.
+            navigate("/verificar", { state: { rol: "dueno", correo: valores.correo.trim().toLowerCase(), ...estado } });
+        },
     });
     return (<PlantillaAutenticacion icono={UserPlus} titulo="Registro de dueño" subtitulo="Crea tu cuenta para empezar a registrar el historial de salud de tus mascotas." pie={<div className="flex flex-col items-center gap-1">
           <Link to="/login" className="text-sm text-ink-soft hover:text-ink">¿Ya tienes cuenta? Inicia sesión</Link>
-          <Link to="/vet" className="text-sm text-ink-soft hover:text-ink">Soy veterinario</Link>
+          <Link to="/vet" state={completar} className="text-sm text-ink-soft hover:text-ink">Soy veterinario</Link>
         </div>}>
       <form className="space-y-4" onSubmit={handleSubmit((values) => mutation.mutate(values))}>
+        {completar && (<p role="status" className="text-sm text-ink-soft">
+            {completar.motivo ?? "Tu correo ya está confirmado. Completa tus datos para terminar el registro."}
+          </p>)}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="nombres" className="mb-2 block text-sm font-medium text-ink">Nombres</label>
@@ -62,11 +85,11 @@ export function PaginaRegistro() {
 
         <div>
           <label htmlFor="correo" className="mb-2 block text-sm font-medium text-ink">Correo</label>
-          <Entrada id="correo" type="email" autoComplete="username" className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("correo")} {...entrada("correo")}/>
+          <Entrada id="correo" type="email" autoComplete="username" readOnly={Boolean(completar)} className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("correo")} {...entrada("correo")}/>
           {errors.correo && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.correo.message}</p>}
         </div>
 
-        <CamposContrasena register={register} errors={errors}/>
+        {!completar && <CamposContrasena register={register} errors={errors}/>}
 
         <div>
           <label htmlFor="telefono" className="mb-2 block text-sm font-medium text-ink">Teléfono (opcional)</label>

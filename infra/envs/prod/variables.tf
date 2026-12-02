@@ -107,7 +107,7 @@ variable "habilitar_waf" {
 
 variable "autenticacion" {
   type        = string
-  description = "\"local\" (JWT firmado por la API) o \"cognito\". La web todavía inicia sesión contra la API: con \"cognito\" deja de poder entrar (docs/adr/0003-autenticacion-con-cognito.md)."
+  description = "\"local\" (JWT firmado por la API) o \"cognito\". Con \"cognito\" la web inicia sesión contra el user pool y cada persona necesita registrarse allí; probar antes la conexión de la API privada con Cognito (docs/adr/0003-autenticacion-con-cognito.md)."
   default     = "local"
 
   validation {

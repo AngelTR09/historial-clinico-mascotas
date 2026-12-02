@@ -1,5 +1,6 @@
 import { AdaptadorAutenticacionJwtLocal } from "./adapters/local/local-jwt-auth-adapter.js";
 import { AdaptadorAutenticacionCognito } from "./adapters/aws/cognito-auth-adapter.js";
+import { crearAsignadorDeGrupos } from "./adapters/aws/cognito-groups-adapter.js";
 import { AdaptadorOcrSimulado } from "./adapters/local/stub-ocr-adapter.js";
 import { AdaptadorLecturaPublicaDynamoDb } from "./adapters/aws/dynamodb-public-read-adapter.js";
 import { AdaptadorProyeccionDynamoDb } from "./adapters/aws/dynamodb-projection-adapter.js";
@@ -16,7 +17,8 @@ import { buscarCuentaPorSub } from "./use-cases/accounts/cognito-accounts.js";
  *
  * Quedan locales a propósito, hasta su propio paso:
  *   - `autenticacion`: JWT firmado con `JWT_SECRET` mientras `PROVEEDOR_AUTENTICACION=local`. Con
- *     `cognito` se verifican los tokens del user pool; falta que la web inicie sesión contra Cognito.
+ *     `cognito` se verifican los tokens del user pool, la web inicia sesión contra él (`GET /config`) y la API
+ *     asigna el grupo del rol al vincular la cuenta (docs/adr/0003-autenticacion-con-cognito.md).
  *   - `ocr`: simulado en la API, que nunca lo llama. Con `OCR_ENABLED=true` la API encola y la Lambda
  *     `ocr` usa Textract; el OCR es del segundo incremento y está apagado por defecto.
  *
@@ -29,7 +31,14 @@ function construirAutenticacion() {
         return local;
     }
     // El acceso del veterinario a una mascota (RN 10) lo sigue firmando la API.
-    return new AdaptadorAutenticacionCognito({ emisor: config.COGNITO_EMISOR, idCliente: config.COGNITO_CLIENTE, buscarCuenta: buscarCuentaPorSub, accesoVeterinario: local });
+    return new AdaptadorAutenticacionCognito({
+        emisor: config.COGNITO_EMISOR,
+        idCliente: config.COGNITO_CLIENTE,
+        idGrupoUsuarios: config.COGNITO_GRUPO,
+        agregarAGrupo: crearAsignadorDeGrupos({ idGrupoUsuarios: config.COGNITO_GRUPO }),
+        buscarCuenta: buscarCuentaPorSub,
+        accesoVeterinario: local,
+    });
 }
 export function construirPuertosAws() {
     const almacenamiento = new AdaptadorAlmacenamientoS3({ bucket: config.BUCKET_EVIDENCIAS });

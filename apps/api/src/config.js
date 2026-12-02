@@ -61,6 +61,8 @@ export const esquemaEntorno = z
         .transform((valor) => (valor.startsWith("https://") ? valor : `https://${valor}`).replace(/\/+$/, ""))
         .optional(),
     COGNITO_CLIENTE: z.string().min(1).optional(),
+    // Id del user pool (así lo llama Terraform). La API lo usa para asignar grupos y lo publica para la web.
+    COGNITO_GRUPO: z.string().min(1).optional(),
     // Tope de solicitudes por minuto y por IP para el inicio de sesión y el alta de cuentas.
     LIMITE_AUTENTICACION_POR_MINUTO: z.coerce.number().int().positive().default(30),
     // Solo pruebas y demostraciones locales: el código de verificación del correo siempre vale esto.
@@ -97,7 +99,7 @@ export const esquemaEntorno = z
             contexto.addIssue({ code: "custom", path: ["URL_COLA_CARGA_MASIVA"], message: "URL_COLA_CARGA_MASIVA es obligatoria con CARGA_MASIVA_ENABLED=true" });
         }
         if (datos.PROVEEDOR_AUTENTICACION === "cognito") {
-            for (const clave of ["COGNITO_EMISOR", "COGNITO_CLIENTE"]) {
+            for (const clave of ["COGNITO_EMISOR", "COGNITO_CLIENTE", "COGNITO_GRUPO"]) {
                 if (!datos[clave]) {
                     contexto.addIssue({ code: "custom", path: [clave], message: `${clave} es obligatoria con PROVEEDOR_AUTENTICACION=cognito` });
                 }

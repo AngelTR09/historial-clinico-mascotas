@@ -148,6 +148,8 @@ module "computo" {
     DB_USER            = "${module.datos.arn_secreto_bd}:username::"
     DB_PASSWORD        = "${module.datos.arn_secreto_bd}:password::"
   }
+
+  arns_grupos_usuarios = var.autenticacion == "cognito" ? [module.identidad.arn_grupo_usuarios] : []
 }
 
 module "borde" {

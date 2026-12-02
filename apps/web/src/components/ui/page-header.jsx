@@ -1,7 +1,7 @@
 import { BotonTema } from "./boton-tema";
 import { LogoMarca, NombreMarca } from "./brand-name";
 import { Link, useNavigate } from "react-router-dom";
-import { limpiarToken } from "../../lib/auth-storage";
+import { cerrarSesion } from "../../lib/sesion";
 import { AvisoColaSinConexion } from "../offline/offline-queue-banner";
 export function EncabezadoPagina({ mostrarCerrarSesion = false }) {
     const navigate = useNavigate();
@@ -14,7 +14,7 @@ export function EncabezadoPagina({ mostrarCerrarSesion = false }) {
         <div className="flex items-center gap-1">
         <BotonTema/>
         {mostrarCerrarSesion && (<button type="button" onClick={() => {
-                limpiarToken();
+                cerrarSesion("dueno");
                 navigate("/");
             }} className="flex min-h-11 items-center rounded-md px-3 text-sm text-ink-soft hover:bg-surface-sunken hover:text-ink">
             Cerrar sesión

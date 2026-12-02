@@ -39,12 +39,16 @@ function llamadasDelWeb() {
     return [...llamadas.values()];
 }
 
+// Las rutas de Cognito solo se registran cuando la autenticación es externa: se comprueban en esa variante.
 let app;
+let appConCognito;
 beforeAll(async () => {
     app = await buildApp(construirPuertosLocales());
+    appConCognito = await buildApp({ ...construirPuertosLocales(), autenticacion: { verificarIdentidad: async () => {} } });
 });
 afterAll(async () => {
     await app.close();
+    await appConCognito.close();
 });
 
 describe("contrato web → API", () => {
@@ -55,7 +59,8 @@ describe("contrato web → API", () => {
     });
 
     it.each(llamadas.map((l) => [`${l.metodo} ${l.url.replace(/[0-9a-f-]{36}/g, ":id")}`, l]))("%s existe en la API", async (_nombre, llamada) => {
-        const respuesta = await app.inject({ method: llamada.metodo, url: llamada.url, payload: llamada.metodo === "GET" ? undefined : {} });
+        const destino = llamada.url.startsWith("/auth/cognito/") ? appConCognito : app;
+        const respuesta = await destino.inject({ method: llamada.metodo, url: llamada.url, payload: llamada.metodo === "GET" ? undefined : {} });
         const esRutaInexistente = respuesta.statusCode === 404 && String(respuesta.json().message ?? "").startsWith("Route ");
         expect(esRutaInexistente, `${llamada.archivo} llama a una ruta que la API no registra`).toBe(false);
     });

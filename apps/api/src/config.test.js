@@ -118,7 +118,7 @@ describe("esquemaEntorno: falla al arrancar, no en producción a media operació
         };
         expect(esquemaEntorno.parse(aws).PROVEEDOR_AUTENTICACION).toBe("local");
         expect(esquemaEntorno.safeParse({ ...aws, PROVEEDOR_AUTENTICACION: "cognito" }).success).toBe(false);
-        const datos = esquemaEntorno.parse({ ...aws, PROVEEDOR_AUTENTICACION: "cognito", COGNITO_EMISOR: "cognito-idp.us-east-2.amazonaws.com/us-east-2_x", COGNITO_CLIENTE: "c" });
+        const datos = esquemaEntorno.parse({ ...aws, PROVEEDOR_AUTENTICACION: "cognito", COGNITO_EMISOR: "cognito-idp.us-east-2.amazonaws.com/us-east-2_x", COGNITO_CLIENTE: "c", COGNITO_GRUPO: "us-east-2_x" });
         expect(datos.COGNITO_EMISOR).toBe("https://cognito-idp.us-east-2.amazonaws.com/us-east-2_x");
     });
 

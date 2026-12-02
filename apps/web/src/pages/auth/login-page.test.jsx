@@ -9,7 +9,7 @@ import { obtenerToken, obtenerTokenVeterinario } from "../../lib/auth-storage";
 import { PaginaInicioSesion } from "./login-page";
 import { PaginaVerificacionCorreo } from "./verify-page";
 
-vi.mock("../../api/client", async (original) => ({ ...(await original()), api: { post: vi.fn() } }));
+vi.mock("../../api/client", async (original) => ({ ...(await original()), api: { post: vi.fn(), get: vi.fn(async () => ({ autenticacion: { proveedor: "local" } })) } }));
 
 function montar(ruta = "/login", estado) {
     const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
