@@ -9,7 +9,7 @@ import { build } from "esbuild";
 
 // Se empaquetan todas, también las opcionales: Terraform decide cuáles crea. La misma lista está en los
 // paquetes vacíos de los workflows; scripts/despliegue/tests/run.sh comprueba que coincidan.
-const FUNCIONES = ["proyector", "normalizador", "recordatorios", "notificador", "carga-masiva"];
+const FUNCIONES = ["proyector", "normalizador", "recordatorios", "notificador", "ocr", "carga-masiva"];
 const raizApi = path.resolve(import.meta.dirname, "..");
 const salida = path.resolve(process.argv[2] ?? path.join(raizApi, "../../workers/dist"));
 

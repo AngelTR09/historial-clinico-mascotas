@@ -30,6 +30,7 @@ module "red" {
   servicio_endpoint_correo = var.servicio_endpoint_correo
   alb_https                = var.dominio != ""
   endpoint_cognito         = var.endpoint_cognito && var.autenticacion == "cognito"
+  endpoint_textract        = var.ocr_habilitado
 }
 
 module "seguridad" {
@@ -40,9 +41,9 @@ module "seguridad" {
   etiquetas_comunes          = local.etiquetas
   dias_recuperacion_secretos = local.proteger ? 7 : 0
 
-  # OCR_ENABLED=false por defecto en TODOS los entornos (política de costos del proyecto).
+  # OCR_ENABLED=false por defecto en TODOS los entornos (política de costos del proyecto): lo enciende ocr_habilitado.
   parametros = {
-    OCR_ENABLED = "false"
+    OCR_ENABLED = tostring(var.ocr_habilitado)
   }
 }
 
@@ -118,7 +119,8 @@ module "computo" {
   variables_entorno = {
     PROVEEDOR               = "aws"
     PORT                    = "3000"
-    OCR_ENABLED             = "false"
+    OCR_ENABLED             = tostring(var.ocr_habilitado)
+    URL_COLA_OCR            = module.mensajeria.urls_colas["ocr"]
     DB_HOST                 = module.datos.direccion_rds
     DB_PORT                 = "5432"
     DB_NAME                 = "hcm"
@@ -224,6 +226,9 @@ module "trabajadores" {
   correo_remitente            = var.correo_remitente
   correo_por_cola             = var.correo_api == "cola"
   carga_masiva_habilitada     = var.carga_masiva_habilitada
+  ocr_habilitado              = var.ocr_habilitado
+  arn_bucket_evidencias       = module.datos.arn_bucket_evidencias
+  nombre_bucket_evidencias    = module.datos.nombre_bucket_evidencias
   arn_secreto_pepper          = module.seguridad.arns_secretos_api["doc-hmac-pepper"]
 }
 

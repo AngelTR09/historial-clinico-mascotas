@@ -122,6 +122,21 @@ describe("esquemaEntorno: falla al arrancar, no en producción a media operació
         expect(datos.COGNITO_EMISOR).toBe("https://cognito-idp.us-east-2.amazonaws.com/us-east-2_x");
     });
 
+    it("en AWS, el OCR encendido exige su cola", () => {
+        const aws = {
+            ...valido(),
+            PROVEEDOR: "aws",
+            BUCKET_EVIDENCIAS: "b",
+            TABLA_PERFIL_PUBLICO: "t",
+            URL_COLA_NORMALIZACION: "https://sqs.us-east-2.amazonaws.com/123456789012/q",
+            URL_COLA_PROYECCION: "https://sqs.us-east-2.amazonaws.com/123456789012/p",
+            CORREO_REMITENTE: "no-responder@hcm.example",
+        };
+        expect(esquemaEntorno.safeParse({ ...aws, OCR_ENABLED: "true" }).success).toBe(false);
+        expect(esquemaEntorno.safeParse({ ...aws, OCR_ENABLED: "true", URL_COLA_OCR: "https://sqs.us-east-2.amazonaws.com/123456789012/o" }).success).toBe(true);
+        expect(esquemaEntorno.safeParse({ ...valido(), OCR_ENABLED: "true" }).success).toBe(true);
+    });
+
     it("la carga masiva está apagada por defecto y encendida exige su cola", () => {
         const aws = {
             ...valido(),

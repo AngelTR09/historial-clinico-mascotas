@@ -127,3 +127,9 @@ variable "carga_masiva_habilitada" {
   description = "Carga masiva de albergues (segundo incremento, en gris en el PMV): crea su Lambda y la API acepta POST /pets/bulk. Apagada, la ruta responde 503."
   default     = false
 }
+
+variable "ocr_habilitado" {
+  type        = bool
+  description = "OCR de evidencias con Textract (segundo incremento, en gris en el PMV): crea la Lambda, su endpoint y enciende OCR_ENABLED. Textract cobra por página y el endpoint por hora: habilitar con el costo aprobado."
+  default     = false
+}

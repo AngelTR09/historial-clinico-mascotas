@@ -77,3 +77,9 @@ variable "endpoint_cognito" {
   description = "Con la API privada y autenticación con Cognito, crea el endpoint de interfaz cognito-idp para descargar las claves del user pool. SIN COMPROBAR que la ruta del JWKS se sirva por él: probar en dev (docs/adr/0003-autenticacion-con-cognito.md)."
   default     = false
 }
+
+variable "endpoint_textract" {
+  type        = bool
+  description = "Endpoint de interfaz de Textract para la Lambda ocr, que corre en la VPC sin NAT. Cobra por hora y por zona."
+  default     = false
+}

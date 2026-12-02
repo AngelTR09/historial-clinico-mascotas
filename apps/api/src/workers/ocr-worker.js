@@ -8,6 +8,11 @@ import { adjuntos } from "../db/schema.js";
  */
 export function registrarTrabajadorOcr(ports) {
     ports.cola.subscribe("ocr", async (trabajo) => {
+        // SQS puede entregar dos veces: un adjunto ya resuelto (o borrado) no vuelve a pasar por el OCR, que se cobra.
+        const [adjunto] = await db.select({ estadoOcr: adjuntos.estadoOcr }).from(adjuntos).where(eq(adjuntos.id, trabajo.attachmentId)).limit(1);
+        if (adjunto?.estadoOcr !== "pendiente") {
+            return;
+        }
         const resultado = await ports.ocr.extractText({ claveS3: trabajo.claveS3, mime: trabajo.mime });
         await db
             .update(adjuntos)
