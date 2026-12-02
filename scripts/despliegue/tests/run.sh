@@ -6,6 +6,7 @@ set -uo pipefail
 
 aqui="$(cd "$(dirname "$0")" && pwd)"
 scripts="$aqui/.."
+scripts_abs="$(cd "$scripts" && pwd)"
 export AWS_REGION=us-east-2
 export TAREA_JSON="$aqui/tarea-describe.json"
 
@@ -58,6 +59,33 @@ else
   echo "${CURL_WEB:-200}"
 fi
 FIN
+cat > "$falsos/gh" <<'FIN'
+#!/usr/bin/env bash
+echo "gh $*" >> "${BITACORA:?}"
+# Dos llamadas: el environment y, si limita ramas a una lista, la lista.
+SOLO_MAIN='"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}'
+REVISORES='"protection_rules":[{"type":"required_reviewers","prevent_self_review":true,"reviewers":[{"type":"User"}]}]'
+caso="${PROTECCION:-completa}"
+if [[ "$*" == *deployment-branch-policies* ]]; then
+  case "$caso" in
+    otra-rama) echo '{"branch_policies":[{"name":"main","type":"branch"},{"name":"development","type":"branch"}]}' ;;
+    comodin) echo '{"branch_policies":[{"name":"*","type":"branch"}]}' ;;
+    etiqueta) echo '{"branch_policies":[{"name":"main","type":"tag"}]}' ;;
+    sin-ramas) echo '{"branch_policies":[]}' ;;
+    ramas-ilegibles) exit 1 ;;
+    *) echo '{"branch_policies":[{"name":"main","type":"branch"}]}' ;;
+  esac
+  exit 0
+fi
+case "$caso" in
+  completa|otra-rama|comodin|etiqueta|sin-ramas|ramas-ilegibles) echo "{$REVISORES,$SOLO_MAIN}" ;;
+  autoaprobacion) echo "{${REVISORES/true/false},$SOLO_MAIN}" ;;
+  sin-revisores) echo "{\"protection_rules\":[],$SOLO_MAIN}" ;;
+  ramas-protegidas) echo "{$REVISORES,\"deployment_branch_policy\":{\"protected_branches\":true,\"custom_branch_policies\":false}}" ;;
+  cualquier-rama) echo "{$REVISORES,\"deployment_branch_policy\":null}" ;;
+  *) exit 1 ;;
+esac
+FIN
 chmod +x "$falsos"/*
 BITACORA="$(mktemp)"
 ENTRADA_TAREA="$(mktemp)"
@@ -86,6 +114,48 @@ caso() {
 }
 
 ECR="111111111111.dkr.ecr.us-east-2.amazonaws.com/hcm-api"
+flujos="$scripts_abs/../../.github/workflows"
+
+t_los_correos_se_tapan() {
+  set -e
+  local estado=0 errores
+  errores="$(mktemp)"
+  out=$(bash "$scripts/ocultar-correos.sh" bash -c '
+    echo "create aws_sns_topic_subscription.alertas_correo[\"ana.perez+qa@correo.example.pe\"]"
+    echo "dos: a_b@x.co,otro-1@sub.dominio.org"
+    echo "hcm-api@sha256:0123 sin cambios"
+    echo "destroy identidad viejo@example.com" >&2
+    exit 2' 2> "$errores") || estado=$?
+  [ "$estado" -eq 2 ]
+  [ "$out" = 'create aws_sns_topic_subscription.alertas_correo["<correo>"]
+dos: <correo>,<correo>
+hcm-api@sha256:0123 sin cambios' ]
+  [ "$(cat "$errores")" = "destroy identidad <correo>" ]
+  rm -f "$errores"
+  bash "$scripts/ocultar-correos.sh" true
+}
+
+t_los_correos_salen_de_secretos() {
+  set -e
+  if grep -rnE 'vars\.CORREO' "$flujos"; then return 1; fi
+  local llamadas f
+  llamadas=$(grep -c 'uses: ./.github/workflows/desplegar-entorno.yml' "$flujos/deploy.yml")
+  [ "$llamadas" -gt 0 ]
+  for f in CORREO_ALERTAS CORREO_REMITENTE; do
+    [ "$(grep -c "$f: \${{ secrets.$f }}" "$flujos/deploy.yml")" -eq "$llamadas" ]
+  done
+}
+
+# Todo `terraform plan` o `apply`, revisión del plan, política sobre el plan y listado de direcciones se ejecuta a
+# través del filtro. Se miran las líneas que ejecutan, no los comentarios ni los nombres de los pasos.
+t_el_plan_pasa_por_el_filtro() {
+  set -e
+  local sin_filtro
+  sin_filtro=$(grep -rnE '(terraform (plan|apply) -|revisar-plan\.sh "|jq -r .\.resource_changes|docker run .*conftest)' "$flujos" \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | grep -v 'ocultar-correos.sh' || true)
+  [ -z "$sin_filtro" ] || { echo "$sin_filtro"; return 1; }
+  grep -q 'ocultar-correos.sh" terraform apply' "$flujos/desplegar-entorno.yml"
+}
 
 t_secretos_existentes_no_se_tocan() {
   set -e
@@ -140,6 +210,200 @@ t_registrar_tarea_solo_cambia_la_imagen() {
   jq -e '[keys[]] - ["containerDefinitions","cpu","enableFaultInjection","ephemeralStorage","executionRoleArn","family","inferenceAccelerators","ipcMode","memory","networkMode","pidMode","placementConstraints","proxyConfiguration","requiresCompatibilities","runtimePlatform","tags","taskRoleArn","volumes"] | length == 0' "$ENTRADA_TAREA" > /dev/null
 }
 
+t_imagen_construida_se_sube_sin_reconstruir() {
+  set -e
+  out=$(IMAGEN_LOCAL=hcm-api:abc123 IMAGEN_EXISTE=no REPOSITORIO_ECR="$ECR" ETIQUETA=abc123 bash "$scripts/publicar-imagen.sh" 2> /dev/null)
+  [[ "$out" == "$ECR:abc123" ]]
+  grep -q "docker tag hcm-api:abc123 $ECR:abc123" "$BITACORA"
+  grep -q "docker push $ECR:abc123" "$BITACORA"
+  ! grep -q "docker build" "$BITACORA"
+}
+
+t_web_ya_compilada_no_se_vuelve_a_compilar() {
+  set -e
+  local raiz
+  raiz=$(mktemp -d)
+  mkdir -p "$raiz/apps/web/dist"
+  echo "<html></html>" > "$raiz/apps/web/dist/index.html"
+  (cd "$raiz" && WEB_YA_COMPILADA=si BUCKET_WEB=hcm-web-1 ID_DISTRIBUCION=E1ABC bash "$scripts_abs/publicar-web.sh" > /dev/null)
+  rm -rf "$raiz"
+  grep -q "s3 sync apps/web/dist s3://hcm-web-1 --delete" "$BITACORA"
+  ! grep -q "pnpm" "$BITACORA"
+}
+
+t_web_ya_compilada_sin_compilacion_falla() {
+  local raiz
+  raiz=$(mktemp -d)
+  if (cd "$raiz" && WEB_YA_COMPILADA=si BUCKET_WEB=hcm-web-1 ID_DISTRIBUCION=E1ABC bash "$scripts_abs/publicar-web.sh" > /dev/null 2>&1); then
+    return 1
+  fi
+  rm -rf "$raiz"
+  ! grep -q "s3 sync" "$BITACORA"
+}
+
+proteccion() { PROTECCION="$1" GITHUB_REPOSITORY=duenio/repo bash "$scripts/verificar-proteccion.sh" "${@:2}" 2>&1; }
+# rechaza <caso> <texto esperado> <environment>...: debe fallar y decir por qué.
+rechaza() {
+  local out
+  if out=$(proteccion "$1" "${@:3}"); then
+    echo "aceptó $1 en ${*:3}"
+    return 1
+  fi
+  [[ "$out" == *"$2"* ]] || { echo "$out"; return 1; }
+}
+
+t_environments_protegidos_pasan() {
+  set -e
+  out=$(proteccion completa dev qa prod)
+  [[ "$out" == *"dev: protegido"* && "$out" == *"qa: protegido"* && "$out" == *"prod: protegido"* ]]
+  grep -q "gh api repos/duenio/repo/environments/prod" "$BITACORA"
+  grep -q "gh api repos/duenio/repo/environments/dev/deployment-branch-policies" "$BITACORA"
+}
+
+t_environment_sin_revisores_bloquea() {
+  set -e
+  rechaza sin-revisores "revisores obligatorios" qa
+  rechaza sin-revisores "revisores obligatorios" prod
+}
+
+t_dev_no_necesita_revisores_pero_si_solo_main() {
+  set -e
+  proteccion sin-revisores dev > /dev/null
+  rechaza cualquier-rama "no limita el despliegue a main" dev
+  rechaza otra-rama "development" dev
+}
+
+t_environment_abierto_a_cualquier_rama_bloquea() {
+  set -e
+  rechaza cualquier-rama "no limita el despliegue a main" prod
+  rechaza ramas-protegidas "no limita el despliegue a main" qa
+}
+
+t_ramas_distintas_de_main_bloquean() {
+  set -e
+  rechaza otra-rama "branch:development" qa
+  rechaza comodin "branch:*" prod
+  rechaza etiqueta "tag:main" prod
+  rechaza sin-ramas "ninguna" qa
+  rechaza ramas-ilegibles "no se pueden leer sus ramas" qa
+}
+
+t_environment_ilegible_bloquea() {
+  rechaza error "no existe o no se puede leer" prod
+}
+
+t_prod_con_autoaprobacion_bloquea() {
+  rechaza autoaprobacion "puede aprobarlo" prod
+}
+
+t_qa_admite_autoaprobacion() {
+  proteccion autoaprobacion qa > /dev/null
+}
+
+# plan_con <tipo> <acciones en JSON>: escribe un plan mínimo con un recurso y devuelve su ruta.
+plan_con() {
+  local f
+  f=$(mktemp)
+  printf '{"format_version":"1.2","resource_changes":[{"address":"module.x.%s.y","type":"%s","change":{"actions":%s}}]}' "$1" "$1" "$2" > "$f"
+  echo "$f"
+}
+
+t_plan_sin_destrucciones_pasa() {
+  set -e
+  bash "$scripts/revisar-plan.sh" "$(plan_con aws_db_instance '["update"]')" > /dev/null
+  bash "$scripts/revisar-plan.sh" "$(plan_con aws_s3_bucket '["create"]')" > /dev/null
+  printf '{"format_version":"1.2"}' > "$salida.plan"
+  bash "$scripts/revisar-plan.sh" "$salida.plan" > /dev/null
+}
+
+t_plan_que_reemplaza_datos_se_detiene() {
+  set -e
+  local tipo acciones
+  for tipo in aws_db_instance aws_s3_bucket aws_secretsmanager_secret aws_cognito_user_pool aws_dynamodb_table aws_kms_key aws_sqs_queue; do
+    for acciones in '["delete","create"]' '["create","delete"]' '["delete"]' '["forget"]'; do
+      if bash "$scripts/revisar-plan.sh" "$(plan_con "$tipo" "$acciones")" > /dev/null 2>&1; then
+        echo "dejó pasar $tipo $acciones"
+        return 1
+      fi
+    done
+  done
+}
+
+t_reemplazo_sin_datos_solo_avisa() {
+  set -e
+  out=$(bash "$scripts/revisar-plan.sh" "$(plan_con aws_ecs_task_definition '["delete","create"]')")
+  [[ "$out" == *"aviso"* && "$out" == *"puede continuar"* ]]
+}
+
+t_plan_que_borra_logs_usuarios_respaldos_o_el_dominio_se_detiene() {
+  set -e
+  local tipo
+  for tipo in aws_cloudwatch_log_group aws_cognito_user_group aws_cloudfront_distribution aws_s3_bucket_versioning aws_backup_plan aws_backup_selection aws_ecr_repository aws_route53_zone aws_vpc; do
+    if bash "$scripts/revisar-plan.sh" "$(plan_con "$tipo" '["delete"]')" > /dev/null 2>&1; then
+      echo "dejó pasar borrar $tipo"
+      return 1
+    fi
+  done
+}
+
+# cambio_en <tipo> <antes en JSON> <después en JSON>: plan con una modificación sin reemplazo.
+cambio_en() {
+  local f
+  f=$(mktemp)
+  printf '{"format_version":"1.2","resource_changes":[{"address":"module.x.%s.y","type":"%s","change":{"actions":["update"],"before":%s,"after":%s}}]}' "$1" "$1" "$2" "$3" > "$f"
+  echo "$f"
+}
+
+t_plan_que_quita_protecciones_se_detiene() {
+  set -e
+  local tipo antes despues
+  while IFS='|' read -r tipo antes despues; do
+    if bash "$scripts/revisar-plan.sh" "$(cambio_en "$tipo" "$antes" "$despues")" > /dev/null 2>&1; then
+      echo "dejó pasar $tipo $antes -> $despues"
+      return 1
+    fi
+  done <<'CASOS'
+aws_db_instance|{"deletion_protection":true}|{"deletion_protection":false}
+aws_db_instance|{"skip_final_snapshot":false}|{"skip_final_snapshot":true}
+aws_db_instance|{"backup_retention_period":7}|{"backup_retention_period":0}
+aws_db_instance|{"identifier":"hcm-db"}|{"identifier":"hcm-dev-db"}
+aws_cognito_user_pool|{"deletion_protection":"ACTIVE"}|{"deletion_protection":"INACTIVE"}
+aws_dynamodb_table|{"deletion_protection_enabled":true}|{"deletion_protection_enabled":false}
+aws_dynamodb_table|{"point_in_time_recovery":[{"enabled":true}]}|{"point_in_time_recovery":[{"enabled":false}]}
+aws_dynamodb_table|{"point_in_time_recovery":[{"enabled":true}]}|{"point_in_time_recovery":[]}
+aws_s3_bucket_versioning|{"versioning_configuration":[{"status":"Enabled"}]}|{"versioning_configuration":[{"status":"Suspended"}]}
+aws_s3_bucket|{"force_destroy":false}|{"force_destroy":true}
+aws_backup_vault|{"force_destroy":false}|{"force_destroy":true}
+aws_ecr_repository|{"force_delete":false}|{"force_delete":true}
+aws_kms_key|{"is_enabled":true}|{"is_enabled":false}
+CASOS
+}
+
+t_plan_que_cambia_otras_cosas_o_agrega_protecciones_pasa() {
+  set -e
+  local tipo antes despues
+  while IFS='|' read -r tipo antes despues; do
+    if ! bash "$scripts/revisar-plan.sh" "$(cambio_en "$tipo" "$antes" "$despues")" > /dev/null; then
+      echo "detuvo $tipo $antes -> $despues"
+      return 1
+    fi
+  done <<'CASOS'
+aws_db_instance|{"deletion_protection":false,"backup_retention_period":1,"identifier":"hcm-db","instance_class":"db.t4g.micro"}|{"deletion_protection":true,"backup_retention_period":7,"identifier":"hcm-db","instance_class":"db.t4g.small"}
+aws_db_instance|{"skip_final_snapshot":true}|{"skip_final_snapshot":true,"tags":{"Env":"dev"}}
+aws_s3_bucket|{"force_destroy":true,"tags":{}}|{"force_destroy":true,"tags":{"Env":"dev"}}
+aws_s3_bucket_versioning|{"versioning_configuration":[{"status":"Suspended"}]}|{"versioning_configuration":[{"status":"Enabled"}]}
+aws_cloudfront_distribution|{"enabled":true}|{"enabled":true,"comment":"x"}
+CASOS
+}
+
+t_plan_ilegible_se_detiene() {
+  local f
+  if bash "$scripts/revisar-plan.sh" /no/existe.json > /dev/null 2>&1; then return 1; fi
+  f=$(mktemp)
+  echo "no es json" > "$f"
+  if bash "$scripts/revisar-plan.sh" "$f" > /dev/null 2>&1; then return 1; fi
+}
+
 t_migracion_correcta() {
   set -e
   out=$(CLUSTER=hcm-cluster SERVICIO=hcm-api bash "$scripts/migrar-bd.sh" "arn:aws:ecs:us-east-2:1:task-definition/hcm-api:3")
@@ -192,11 +456,32 @@ t_humo_falla_si_la_web_no_da_200() {
   ! CURL_WEB=502 PAUSA=0 bash "$scripts/probar-humo.sh" ejemplo.cloudfront.net > /dev/null 2>&1
 }
 
+caso "los correos se tapan sin cambiar el código de salida" t_los_correos_se_tapan
+caso "los workflows leen los correos de secretos" t_los_correos_salen_de_secretos
+caso "lo que muestra el plan pasa por el filtro de correos" t_el_plan_pasa_por_el_filtro
 caso "secretos existentes no se tocan" t_secretos_existentes_no_se_tocan
 caso "secretos nuevos se cargan sin mostrar el valor" t_secretos_nuevos_se_cargan_sin_mostrar_el_valor
 caso "imagen existente no se sube otra vez" t_imagen_existente_no_se_sube_otra_vez
 caso "imagen nueva se construye y se sube" t_imagen_nueva_se_construye_y_se_sube
 caso "la nueva tarea solo cambia la imagen" t_registrar_tarea_solo_cambia_la_imagen
+caso "una imagen ya construida se sube sin reconstruir" t_imagen_construida_se_sube_sin_reconstruir
+caso "una web ya compilada no se vuelve a compilar" t_web_ya_compilada_no_se_vuelve_a_compilar
+caso "sin compilación no se publica la web" t_web_ya_compilada_sin_compilacion_falla
+caso "environments protegidos pasan" t_environments_protegidos_pasan
+caso "un environment sin revisores bloquea" t_environment_sin_revisores_bloquea
+caso "dev no necesita revisores, pero solo despliega desde main" t_dev_no_necesita_revisores_pero_si_solo_main
+caso "ramas distintas de main bloquean" t_ramas_distintas_de_main_bloquean
+caso "un environment abierto a cualquier rama bloquea" t_environment_abierto_a_cualquier_rama_bloquea
+caso "un environment que no se puede leer bloquea" t_environment_ilegible_bloquea
+caso "prod con autoaprobación bloquea" t_prod_con_autoaprobacion_bloquea
+caso "qa admite que apruebe quien despliega" t_qa_admite_autoaprobacion
+caso "un plan sin destrucciones pasa" t_plan_sin_destrucciones_pasa
+caso "un plan que reemplaza datos se detiene" t_plan_que_reemplaza_datos_se_detiene
+caso "borrar logs, usuarios, respaldos o el dominio detiene el plan" t_plan_que_borra_logs_usuarios_respaldos_o_el_dominio_se_detiene
+caso "quitar una protección sin reemplazar detiene el plan" t_plan_que_quita_protecciones_se_detiene
+caso "otros cambios y agregar protecciones pasan" t_plan_que_cambia_otras_cosas_o_agrega_protecciones_pasa
+caso "un reemplazo sin datos solo avisa" t_reemplazo_sin_datos_solo_avisa
+caso "un plan ilegible se detiene" t_plan_ilegible_se_detiene
 caso "migración correcta" t_migracion_correcta
 caso "migración con código distinto de 0 falla" t_migracion_con_codigo_distinto_de_cero_falla
 caso "migración sin tarea falla" t_migracion_sin_tarea_falla

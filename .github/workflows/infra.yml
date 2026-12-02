@@ -3,13 +3,16 @@ name: Infra
 # Compuertas de calidad de Terraform. Se separa de ci.yml para que los cambios de infra/
 # tengan su propio historial y su propio terraform plan legible.
 # Solo corre en pull requests: el plan existe únicamente ahí, y un push a main lo dejaba omitido con el nombre
-# de la matriz sin resolver. El despliegue real lo hace deploy.yml desde development.
+# de la matriz sin resolver. El despliegue real lo hace deploy.yml desde main (dev → qa → prod).
 on:
   pull_request:
     branches: [main]
     paths:
       - "infra/**"
       - ".github/workflows/infra.yml"
+      - ".github/workflows/infra-calidad.yml"
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/desplegar-entorno.yml"
 
 permissions:
   contents: read
@@ -18,60 +21,11 @@ concurrency:
   group: infra-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# terraform_version es la misma que usa el equipo en local (mínimo 1.11, que trae use_lockfile): Terraform no lee
-# un estado escrito por una versión más nueva, así que quien aplica no puede tener una más reciente que esta.
-# Al actualizar Terraform en local se sube esta versión en el mismo PR.
 jobs:
+  # La compuerta sin AWS vive en infra-calidad.yml para que deploy.yml pase por la misma.
   calidad:
-    name: Calidad (sin AWS)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: 1.17.0
-
-      - name: terraform fmt
-        run: terraform fmt -check -recursive infra
-
-      # Valida cada entorno y corre las pruebas de los módulos con proveedor simulado:
-      # no hace falta cuenta ni credenciales de AWS.
-      - name: terraform validate de los entornos
-        run: |
-          for entorno in infra/envs/*/; do
-            terraform -chdir="$entorno" init -backend=false -input=false
-            terraform -chdir="$entorno" validate
-          done
-
-      - name: terraform test de los módulos
-        run: |
-          for modulo in infra/modules/*/; do
-            if [ -d "$modulo/tests" ]; then
-              terraform -chdir="$modulo" init -backend=false -input=false
-              terraform -chdir="$modulo" test
-            fi
-          done
-
-      - uses: aquasecurity/tfsec-action@b466648d6e39e7c75324f25d83891162a721f2d6 # v1.0.3
-        with:
-          working_directory: infra
-
-      - uses: bridgecrewio/checkov-action@c3e106d5f8f4253a6de5110efb41a080f83db294 # v12
-        with:
-          directory: infra
-          framework: terraform
-          quiet: true
-
-      - uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
-        with:
-          version: 0.61.0
-
-      - name: Pruebas de las políticas OPA
-        run: |
-          opa fmt --list --fail infra/policies
-          opa check --strict infra/policies
-          opa test infra/policies -v
+    name: Calidad
+    uses: ./.github/workflows/infra-calidad.yml
 
   # El plan solo corre si el repositorio ya tiene configurado el rol OIDC de solo
   # lectura (variable AWS_PLAN_ROLE_ARN). Mientras no exista cuenta de AWS, este job se
@@ -88,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entorno: [dev, prod]
+        entorno: [dev, qa, prod]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -125,13 +79,15 @@ jobs:
             -backend-config="use_lockfile=true" \
             -backend-config="kms_key_id=${{ vars.AWS_TFSTATE_KMS_KEY }}" \
             -backend-config="encrypt=true"
-          terraform plan -input=false -lock-timeout=60s -var="owner=${{ github.actor }}" -var='correos_alerta=["plan@example.com"]' -var='correo_remitente=plan@example.com' -out=tfplan
+          # Los correos de ejemplo evitan leer secretos en un pull request. El plan también muestra los que ya están en el
+          # estado, por eso la salida se filtra.
+          bash "$GITHUB_WORKSPACE/scripts/despliegue/ocultar-correos.sh" terraform plan -input=false -lock-timeout=60s -var="owner=${{ github.actor }}" -var='correos_alerta=["plan@example.com"]' -var='correo_remitente=plan@example.com' -out=tfplan
           terraform show -json tfplan > tfplan.json
 
       # Las políticas OPA corren sobre el plan: etiquetas, servicios prohibidos y cifrado.
       - name: Políticas OPA sobre el plan
         run: |
-          docker run --rm -v "$PWD:/proyecto" -w /proyecto openpolicyagent/conftest:v0.56.0 \
+          bash scripts/despliegue/ocultar-correos.sh docker run --rm -v "$PWD:/proyecto" -w /proyecto openpolicyagent/conftest:v0.56.0 \
             test --all-namespaces --policy infra/policies infra/envs/${{ matrix.entorno }}/tfplan.json
 
       # Infracost comenta el costo mensual estimado en el PR. Opcional: se activa con la

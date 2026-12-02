@@ -6,8 +6,8 @@ correos_alerta = ["tu-correo@example.com"]
 # de anomalías por defecto: copia su ARN (aws ce get-anomaly-monitors) y descomenta.
 # arn_monitor_anomalias_existente = "arn:aws:ce::<cuenta>:anomalymonitor/<id>"
 
-# Prefijo del estado del entorno dev (la clave es <prefijo>/terraform.tfstate). El rol de despliegue solo toca este prefijo.
-# prefijo_estado = "lab09/dev"
+# Cada entorno (dev, qa y prod) guarda su estado en lab09/<entorno>/terraform.tfstate y tiene su propio rol de
+# despliegue: no hace falta configurar nada aquí.
 
 # Recomendado: Terraform se niega a operar si las credenciales son de otra cuenta.
 # ids_cuentas_permitidas = ["<id-de-cuenta>"]
@@ -19,3 +19,6 @@ correos_alerta = ["tu-correo@example.com"]
 
 # true si la cuenta ya tiene el proveedor OIDC de GitHub (solo admite uno).
 # crear_proveedor_oidc = false
+
+# prod NO está habilitado: no agregarlo hasta completar y firmar docs/habilitar-prod.md.
+# entornos_despliegue = ["dev", "qa", "prod"]

@@ -21,6 +21,27 @@ concurrency:
 # Nunca toca AWS ni Terraform: solo corre la suite de tests contra un
 # Postgres efimero del propio runner. El proyecto es JavaScript puro: en lugar de typecheck corre ESLint.
 jobs:
+  # GitHub Flow y Conventional Commits. Solo revisa en pull requests (en un push a main ya se revisaron). La
+  # condición va en los pasos y no en el job: un job omitido dentro de este workflow reutilizable podría hacer que
+  # deploy.yml omita los jobs que dependen de él.
+  commits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Nombre de la rama y mensajes de los commits
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          CABEZA: ${{ github.event.pull_request.head.sha }}
+          RAMA: ${{ github.event.pull_request.head.ref }}
+        run: |
+          bash scripts/tests/verificar-commits.test.sh
+          bash scripts/verificar-commits.sh "$BASE..$CABEZA"
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -88,7 +109,7 @@ jobs:
       # real del despliegue se ejecuta sin haber pasado antes por aquí.
       - name: Scripts de despliegue (shellcheck y pruebas)
         run: |
-          shellcheck -x scripts/despliegue/*.sh scripts/despliegue/tests/run.sh
+          shellcheck -x scripts/despliegue/*.sh scripts/despliegue/tests/run.sh scripts/verificar-commits.sh scripts/tests/*.sh
           bash scripts/despliegue/tests/run.sh
 
       - name: Build del frontend

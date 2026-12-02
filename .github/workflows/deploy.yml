@@ -1,37 +1,68 @@
 name: Deploy
 
-# Despliegue del entorno dev. Corre SOLO con un push a la rama development (la rama de despliegue protegida).
-# El job usa el GitHub Environment `dev`, que limita la rama de despliegue y es el único `sub` que acepta el
-# rol de AWS: ningún pull request ni otra rama puede asumirlo. Sin claves de larga vida: OIDC.
-# Hace `terraform apply` y después lo que antes era manual (secretos, imagen, migraciones, Lambdas y web): ver
-# scripts/despliegue/README.md.
+# GitHub Flow: solo `main` llega a AWS. Cada push a main (la fusión de un pull request revisado) construye
+# UNA vez la imagen, la web y las Lambdas y promueve esa misma revisión: dev → qa → prod.
+#
+# Orden, con los controles que detienen todo si fallan:
+#   1. CI de la aplicación e Infra (calidad): las mismas compuertas del pull request.
+#   2. Protección: qa (y prod, cuando esté habilitado) debe exigir aprobación humana y limitar la rama en
+#      GitHub. Si no está configurado, no se despliega nada.
+#   3. Construcción única de los paquetes.
+#   4. dev. Si falla, no se promueve.
+#   5. qa, tras la aprobación de su environment.
+#   6. prod: BLOQUEADO hasta PROD_HABILITADO=true; además exige la aprobación de su environment.
+# En cada entorno: terraform plan, políticas OPA sobre ese plan, apply, publicación y prueba de humo
+# (desplegar-entorno.yml).
+#
+# Nada corre hasta que el repositorio define la variable DESPLIEGUE_ACTIVO=true: sin cuenta de AWS
+# configurada, fusionar a main no intenta desplegar. Los pull requests nunca disparan este workflow.
 on:
   push:
-    branches: [development]
+    branches: [main]
 
-# Los permisos mínimos: leer el código y pedir el token OIDC.
 permissions:
   contents: read
-  id-token: write
-
-# Un apply no se cancela a medias: el siguiente espera.
-concurrency:
-  group: deploy-dev
-  cancel-in-progress: false
 
 jobs:
-  desplegar:
-    name: Desplegar dev (terraform apply)
+  ci:
+    name: CI
+    if: ${{ vars.DESPLIEGUE_ACTIVO == 'true' }}
+    uses: ./.github/workflows/ci.yml
+
+  infra:
+    name: Infra
+    if: ${{ vars.DESPLIEGUE_ACTIVO == 'true' }}
+    uses: ./.github/workflows/infra-calidad.yml
+
+  proteccion:
+    name: Protección de los environments
+    if: ${{ vars.DESPLIEGUE_ACTIVO == 'true' }}
     runs-on: ubuntu-latest
-    environment: dev
-    timeout-minutes: 90
-    env:
-      TF_IN_AUTOMATION: "true"
-      TF_VAR_ids_cuentas_permitidas: ${{ vars.AWS_ACCOUNT_ID != '' && format('["{0}"]', vars.AWS_ACCOUNT_ID) || '[]' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Terraform lee el .zip de cada Lambda: se construyen desde el código.
+      # dev solo exige que se despliegue desde main: así un workflow viejo de otra rama no puede tocarlo.
+      - name: Los environments solo despliegan desde main y qa y prod exigen aprobación
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROD_HABILITADO: ${{ vars.PROD_HABILITADO }}
+        run: |
+          entornos=(dev qa)
+          if [[ "$PROD_HABILITADO" == "true" ]]; then entornos+=(prod); fi
+          bash scripts/despliegue/verificar-proteccion.sh "${entornos[@]}"
+
+  construir:
+    name: Construir una vez
+    needs: [ci, infra, proteccion]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           package_json_file: package.json
@@ -42,119 +73,87 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - name: Empaquetar las Lambdas
+      # La web usa /api (el mismo dominio en los tres entornos), así que una sola compilación sirve para todos.
+      - name: Empaquetar las Lambdas y compilar la web
+        env:
+          VITE_API_URL: /api
         run: |
           pnpm install --frozen-lockfile
           pnpm trabajadores:empaquetar
+          pnpm --filter @hcm/web build
 
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: 1.17.0
-          terraform_wrapper: false
-
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-
-      - name: terraform init
-        working-directory: infra/envs/dev
+      - name: Construir la imagen de la API
         run: |
-          terraform init -input=false \
-            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
-            -backend-config="key=lab09/dev/terraform.tfstate" \
-            -backend-config="region=${{ vars.AWS_REGION }}" \
-            -backend-config="use_lockfile=true" \
-            -backend-config="kms_key_id=${{ vars.AWS_TFSTATE_KMS_KEY }}" \
-            -backend-config="encrypt=true"
-
-      - name: terraform validate
-        working-directory: infra/envs/dev
-        run: terraform validate
-
-      - name: terraform plan
-        working-directory: infra/envs/dev
-        run: |
-          terraform plan -input=false -lock-timeout=60s \
-            -var="owner=${{ github.repository_owner }}" \
-            -var='correos_alerta=["${{ vars.CORREO_ALERTAS }}"]' \
-            -var="correo_remitente=${{ vars.CORREO_REMITENTE }}" \
-            -out=dev.tfplan
-          terraform show -json dev.tfplan > dev.tfplan.json
-
-      # Las políticas OPA corren sobre el plan antes de aplicar: etiquetas, servicios prohibidos y cifrado.
-      - name: Políticas OPA sobre el plan
-        run: |
-          docker run --rm -v "$PWD:/proyecto" -w /proyecto openpolicyagent/conftest:v0.56.0 \
-            test --all-namespaces --policy infra/policies infra/envs/dev/dev.tfplan.json
-
-      - name: terraform apply
-        working-directory: infra/envs/dev
-        run: terraform apply -input=false dev.tfplan
-
-      - name: Salidas de Terraform
-        working-directory: infra/envs/dev
-        run: |
-          terraform output
-          salidas=$(terraform output -json)
+          docker build -f apps/api/Dockerfile -t "hcm-api:$GITHUB_SHA" .
+          docker save -o "$RUNNER_TEMP/imagen-api.tar" "hcm-api:$GITHUB_SHA"
           {
-            echo "CLUSTER=$(jq -r .nombre_cluster.value <<< "$salidas")"
-            echo "SERVICIO=$(jq -r .nombre_servicio.value <<< "$salidas")"
-            echo "REPOSITORIO_ECR=$(jq -r .url_repositorio_ecr.value <<< "$salidas")"
-            echo "BUCKET_WEB=$(jq -r .nombre_bucket_web.value <<< "$salidas")"
-            echo "ID_DISTRIBUCION=$(jq -r .id_distribucion.value <<< "$salidas")"
-            echo "DOMINIO=$(jq -r .dominio_cloudfront.value <<< "$salidas")"
-          } >> "$GITHUB_ENV"
-
-      # Desde aquí, lo que antes se hacía a mano después del apply. Cada paso es un script de
-      # scripts/despliegue/, probado en CI con servicios falsos, y es idempotente: un despliegue repetido
-      # no rota los secretos, no vuelve a subir una imagen que ya existe y solo reaplica lo que cambió.
-      - name: Cargar los secretos de la API (solo los que no tienen valor)
-        run: bash scripts/despliegue/cargar-secretos.sh
-
-      - name: Construir y subir la imagen de la API
-        run: |
-          imagen=$(ETIQUETA="${GITHUB_SHA::12}" bash scripts/despliegue/publicar-imagen.sh | tail -1)
-          echo "IMAGEN=$imagen" >> "$GITHUB_ENV"
-
-      # La definición de tarea nueva se registra sin tocar el servicio: primero se usa para migrar.
-      - name: Registrar la definición de tarea
-        run: |
-          tarea=$(bash scripts/despliegue/registrar-tarea.sh "$IMAGEN")
-          echo "TAREA_ARN=$tarea" >> "$GITHUB_ENV"
-
-      # La base se migra ANTES de cambiar la versión de la API: el código nuevo espera las columnas
-      # nuevas, y las migraciones solo agregan (la versión anterior sigue funcionando mientras tanto).
-      # Con el orden inverso, la API nueva atendía contra el esquema viejo hasta terminar la migración.
-      - name: Migrar la base de datos
-        run: bash scripts/despliegue/migrar-bd.sh "$TAREA_ARN"
-
-      - name: Desplegar la imagen en ECS
-        run: |
-          aws ecs update-service --region "$AWS_REGION" --cluster "$CLUSTER" --service "$SERVICIO" \
-            --task-definition "$TAREA_ARN" --force-new-deployment --query 'service.taskDefinition' --output text
-          if ! aws ecs wait services-stable --region "$AWS_REGION" --cluster "$CLUSTER" --services "$SERVICIO"; then
-            aws ecs describe-services --region "$AWS_REGION" --cluster "$CLUSTER" --services "$SERVICIO" \
-              --query 'services[0].events[:5].message' --output text
-            exit 1
-          fi
-
-      - name: Actualizar el código de las Lambdas
-        run: bash scripts/despliegue/actualizar-lambdas.sh
-
-      - name: Publicar la web
-        run: bash scripts/despliegue/publicar-web.sh
-
-      - name: Prueba de humo
-        run: bash scripts/despliegue/probar-humo.sh "$DOMINIO"
-
-      - name: Resumen del despliegue
-        run: |
-          {
-            echo "## Despliegue de dev"
-            echo "- Aplicación: https://$DOMINIO"
-            echo "- Imagen: \`$IMAGEN\`"
-            echo "- Definición de tarea: \`$TAREA_ARN\`"
-            echo ""
-            echo "Pendiente a mano, porque llega por correo: abrir el enlace de verificación de SES y confirmar la suscripción de alertas de SNS."
+            echo "## Paquetes de \`$GITHUB_SHA\`"
+            echo '```'
+            sha256sum "$RUNNER_TEMP/imagen-api.tar" workers/dist/*.zip | sed "s#$RUNNER_TEMP/##"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # La aprobación de qa y prod puede tardar: los paquetes se guardan el máximo que da margen sin acumularse.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paquetes-lambdas
+          path: workers/dist/*.zip
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web
+          path: apps/web/dist
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: imagen-api
+          path: ${{ runner.temp }}/imagen-api.tar
+          retention-days: 30
+          if-no-files-found: error
+
+  dev:
+    name: dev
+    needs: construir
+    uses: ./.github/workflows/desplegar-entorno.yml
+    with:
+      entorno: dev
+    secrets:
+      CORREO_ALERTAS: ${{ secrets.CORREO_ALERTAS }}
+      CORREO_REMITENTE: ${{ secrets.CORREO_REMITENTE }}
+    permissions:
+      contents: read
+      id-token: write
+
+  qa:
+    name: qa
+    needs: dev
+    uses: ./.github/workflows/desplegar-entorno.yml
+    with:
+      entorno: qa
+    secrets:
+      CORREO_ALERTAS: ${{ secrets.CORREO_ALERTAS }}
+      CORREO_REMITENTE: ${{ secrets.CORREO_REMITENTE }}
+    permissions:
+      contents: read
+      id-token: write
+
+  # BLOQUEADO: no se ejecuta mientras no exista la variable del repositorio PROD_HABILITADO=true, que solo se crea
+  # después de revisar y firmar los permisos IAM, la protección del environment y las aprobaciones
+  # (docs/habilitar-prod.md). Tampoco existe el rol de AWS de prod hasta agregarlo en el bootstrap.
+  prod:
+    name: prod
+    if: ${{ vars.PROD_HABILITADO == 'true' }}
+    needs: qa
+    uses: ./.github/workflows/desplegar-entorno.yml
+    with:
+      entorno: prod
+    secrets:
+      CORREO_ALERTAS: ${{ secrets.CORREO_ALERTAS }}
+      CORREO_REMITENTE: ${{ secrets.CORREO_REMITENTE }}
+    permissions:
+      contents: read
+      id-token: write

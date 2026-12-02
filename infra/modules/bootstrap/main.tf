@@ -1,6 +1,6 @@
 # Backend remoto de Terraform: bucket S3 versionado y cifrado, en la región elegida. El bloqueo del
 # estado usa el archivo <clave>.tflock del propio bucket (use_lockfile), sin tabla DynamoDB. Se crea UNA
-# vez con estado local (envs/bootstrap) y luego dev y prod lo usan como backend. `terraform destroy` fuera de laboratorio NO debe borrarlo:
+# vez con estado local (envs/bootstrap) y luego dev, qa y prod lo usan como backend. `terraform destroy` fuera de laboratorio NO debe borrarlo:
 # cuesta centavos y perder el estado deja huérfana toda la infraestructura.
 
 data "aws_caller_identity" "actual" {}

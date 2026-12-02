@@ -1,7 +1,7 @@
 # Se aplica UNA vez, con estado local, antes que cualquier otro entorno. Después de
 # aplicarlo se copia terraform.tfstate al bucket que él mismo crea (terraform init
-# -migrate-state) y dev y prod pasan a usar ese bucket como backend.
-# Ver AWS-hcm/README.md para el procedimiento completo.
+# -migrate-state) y dev, qa y prod pasan a usar ese bucket como backend, cada uno con su clave.
+# Ver README.md para el procedimiento completo.
 
 provider "aws" {
   region              = var.region
@@ -45,7 +45,7 @@ module "github_oidc" {
   crear_proveedor_oidc = var.crear_proveedor_oidc
   arn_bucket_estado    = module.estado.arn_bucket_estado
   arn_clave_estado     = module.estado.arn_clave_estado
-  prefijo_estado       = var.prefijo_estado
+  entornos_despliegue  = var.entornos_despliegue
   region               = var.region
   etiquetas_comunes    = local.etiquetas
 }

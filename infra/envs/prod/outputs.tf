@@ -30,3 +30,8 @@ output "nombre_servicio" {
   description = "Servicio de ECS de la API."
   value       = module.computo.nombre_servicio
 }
+
+output "prefijo_recursos" {
+  description = "Prefijo de todos los recursos del entorno; los scripts de despliegue lo usan para nombrar secretos y funciones."
+  value       = local.prefijo
+}

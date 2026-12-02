@@ -55,8 +55,8 @@ variable "ids_cuentas_permitidas" {
   }
 }
 
-variable "prefijo_estado" {
-  type        = string
-  description = "Prefijo del estado del entorno dev dentro del bucket: la clave del estado es <prefijo>/terraform.tfstate y el rol de despliegue solo puede tocar ese prefijo."
-  default     = "lab09/dev"
+variable "entornos_despliegue" {
+  type        = set(string)
+  description = "Entornos para los que se crea un rol de despliegue. Agregar \"prod\" solo después de la revisión de docs/habilitar-prod.md."
+  default     = ["dev", "qa"]
 }

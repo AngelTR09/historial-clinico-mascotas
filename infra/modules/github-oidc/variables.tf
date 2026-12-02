@@ -47,31 +47,43 @@ variable "etiquetas_comunes" {
   default     = {}
 }
 
-variable "entorno_despliegue" {
-  type        = string
-  description = "GitHub Environment cuyos jobs pueden asumir el rol de despliegue. Debe tener en GitHub (Settings > Environments) la rama de despliegue como única rama permitida: AWS solo ve el nombre del environment, no la rama."
-  default     = "dev"
+variable "entornos_despliegue" {
+  type        = set(string)
+  description = "Entornos con rol de despliegue propio. Cada nombre es a la vez el GitHub Environment cuyos jobs pueden asumirlo (en Settings > Environments: solo la rama main y, en qa y prod, revisores obligatorios: AWS solo ve el nombre del environment, no la rama)."
+  # prod queda fuera hasta revisar sus permisos, la protección de su environment y quién aprueba (docs/habilitar-prod.md).
+  default = ["dev", "qa"]
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9._-]+$", var.entorno_despliegue))
-    error_message = "El nombre del environment solo puede llevar letras, números, punto, guion y guion bajo (sin comodines)."
+    condition     = length(var.entornos_despliegue) > 0 && alltrue([for e in var.entornos_despliegue : can(regex("^[a-z0-9]+$", e))])
+    error_message = "Cada entorno va en minúsculas y números, sin guiones ni comodines: el prefijo hcm-<entorno>- no puede solaparse con el de otro."
   }
 }
 
-variable "nombre_rol_despliegue" {
-  type        = string
-  description = "Nombre del rol de despliegue (un nombre identificable)."
-  default     = "lab09-github-actions-dev"
-}
-
-variable "prefijo_estado" {
-  type        = string
-  description = "Prefijo del estado de Terraform del entorno desplegado (la clave es <prefijo>/terraform.tfstate)."
-  default     = "lab09/dev"
+variable "prefijos_entornos" {
+  type        = map(string)
+  description = "Prefijo de los recursos de un entorno cuando no es <proyecto>-<entorno>. dev conserva \"hcm\": cambiarlo reemplazaría sus recursos con datos. Debe coincidir con local.prefijo de infra/envs/<entorno>."
+  default     = { dev = "hcm" }
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", var.prefijo_estado))
-    error_message = "El prefijo del estado no puede llevar comodines ni empezar o terminar con barra."
+    condition     = alltrue([for p in values(var.prefijos_entornos) : can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", p))])
+    error_message = "Los prefijos van en minúsculas, números y guiones, sin comodines."
+  }
+}
+
+variable "prefijo_rol_despliegue" {
+  type        = string
+  description = "Los roles de despliegue se llaman <prefijo>-<entorno>."
+  default     = "lab09-github-actions"
+}
+
+variable "raiz_estado" {
+  type        = string
+  description = "Raíz de las claves de estado: cada entorno guarda el suyo en <raíz>/<entorno>/terraform.tfstate."
+  default     = "lab09"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", var.raiz_estado))
+    error_message = "La raíz del estado no puede llevar comodines ni empezar o terminar con barra."
   }
 }
 

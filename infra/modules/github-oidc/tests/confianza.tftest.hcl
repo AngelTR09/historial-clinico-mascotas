@@ -1,4 +1,8 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+}
 
 variables {
   repositorio_github = "AngelTR09/historial-clinico-mascotas"
@@ -24,22 +28,22 @@ run "el_despliegue_solo_lo_asume_el_environment_dev" {
   command = plan
 
   assert {
-    condition     = strcontains(aws_iam_role.despliegue.assume_role_policy, "repo:AngelTR09/historial-clinico-mascotas:environment:dev")
+    condition     = strcontains(aws_iam_role.despliegue["dev"].assume_role_policy, "repo:AngelTR09/historial-clinico-mascotas:environment:dev")
     error_message = "El rol de despliegue debe confiar en el environment dev del repositorio."
   }
 
   assert {
-    condition     = !strcontains(aws_iam_role.despliegue.assume_role_policy, "ref:refs/heads") && !strcontains(aws_iam_role.despliegue.assume_role_policy, "pull_request")
+    condition     = !strcontains(aws_iam_role.despliegue["dev"].assume_role_policy, "ref:refs/heads") && !strcontains(aws_iam_role.despliegue["dev"].assume_role_policy, "pull_request")
     error_message = "No se mezcla el formato de rama ni el de pull_request con el environment: dejaría entrar a otros jobs."
   }
 
   assert {
-    condition     = !strcontains(aws_iam_role.despliegue.assume_role_policy, "*")
+    condition     = !strcontains(aws_iam_role.despliegue["dev"].assume_role_policy, "*")
     error_message = "La confianza del rol de despliegue no debe usar comodines."
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role.despliegue.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:AngelTR09/historial-clinico-mascotas:environment:dev"
+    condition     = jsondecode(aws_iam_role.despliegue["dev"].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:AngelTR09/historial-clinico-mascotas:environment:dev"
     error_message = "El sub debe ser exactamente uno: el del environment dev."
   }
 }
@@ -48,17 +52,17 @@ run "el_despliegue_no_usa_administratoraccess" {
   command = plan
 
   assert {
-    condition     = aws_iam_role_policy_attachment.despliegue.role == "lab09-github-actions-dev" && !strcontains(aws_iam_policy.despliegue.policy, "AdministratorAccess")
+    condition     = aws_iam_role_policy_attachment.despliegue["dev"].role == "lab09-github-actions-dev" && !strcontains(aws_iam_policy.despliegue["dev"].policy, "AdministratorAccess")
     error_message = "El rol de despliegue usa una política administrada propia, no AdministratorAccess."
   }
 
   assert {
-    condition     = alltrue([for st in jsondecode(aws_iam_policy.despliegue.policy).Statement : !(st.Effect == "Allow" && (st.Action == "*" || try(contains(st.Action, "*"), false)))])
+    condition     = alltrue([for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement : !(st.Effect == "Allow" && (st.Action == "*" || try(contains(st.Action, "*"), false)))])
     error_message = "Ninguna sentencia puede conceder todas las acciones."
   }
 
   assert {
-    condition     = length(aws_iam_policy.despliegue.policy) < 6144
+    condition     = length(aws_iam_policy.despliegue["dev"].policy) < 6144
     error_message = "Una política administrada de IAM no puede pasar de 6144 caracteres."
   }
 }
@@ -68,7 +72,7 @@ run "el_estado_solo_se_toca_bajo_su_prefijo" {
 
   assert {
     condition = anytrue([
-      for st in jsondecode(aws_iam_policy.despliegue.policy).Statement :
+      for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement :
       st.Sid == "ListarEstadoDelPrefijo" && contains(st.Condition.StringLike["s3:prefix"], "lab09/dev") && contains(st.Condition.StringLike["s3:prefix"], "lab09/dev/*")
     ])
     error_message = "s3:ListBucket debe limitarse al prefijo del estado (lab09/dev/)."
@@ -76,10 +80,10 @@ run "el_estado_solo_se_toca_bajo_su_prefijo" {
 
   assert {
     condition = anytrue([
-      for st in jsondecode(aws_iam_policy.despliegue.policy).Statement :
+      for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement :
       st.Sid == "LeerYEscribirElEstado" && st.Resource == "arn:aws:s3:::hcm-tfstate-123456789012-us-east-2/lab09/dev/terraform.tfstate"
       ]) && anytrue([
-      for st in jsondecode(aws_iam_policy.despliegue.policy).Statement :
+      for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement :
       st.Sid == "CrearYBorrarElArchivoDeBloqueo" && st.Resource == "arn:aws:s3:::hcm-tfstate-123456789012-us-east-2/lab09/dev/terraform.tfstate.tflock" && contains(st.Action, "s3:DeleteObject")
     ])
     error_message = "El estado y su archivo de bloqueo son los únicos objetos del bucket de estado que se escriben, y el bloqueo se puede crear y borrar."
@@ -87,7 +91,7 @@ run "el_estado_solo_se_toca_bajo_su_prefijo" {
 
   assert {
     condition = alltrue([
-      for st in jsondecode(aws_iam_policy.despliegue.policy).Statement :
+      for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement :
       !(st.Effect == "Allow" && try(contains(tolist(st.Resource), "arn:aws:s3:::hcm-tfstate-123456789012-us-east-2/*"), false))
     ])
     error_message = "Ninguna sentencia puede dar acceso a todo el bucket de estado."
@@ -99,7 +103,7 @@ run "passrole_solo_a_roles_del_proyecto_y_a_ecs_lambda_y_backup" {
 
   assert {
     condition = anytrue([
-      for st in jsondecode(aws_iam_policy.despliegue.policy).Statement :
+      for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement :
       try(st.Action == "iam:PassRole", false) && endswith(st.Resource, ":role/hcm-*") && contains(st.Condition.StringEquals["iam:PassedToService"], "lambda.amazonaws.com") && !contains(st.Condition.StringEquals["iam:PassedToService"], "ec2.amazonaws.com")
     ])
     error_message = "iam:PassRole se limita a los roles del proyecto y a los servicios que los usan."
@@ -107,7 +111,7 @@ run "passrole_solo_a_roles_del_proyecto_y_a_ecs_lambda_y_backup" {
 
   assert {
     condition = anytrue([
-      for st in jsondecode(aws_iam_policy.despliegue.policy).Statement :
+      for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement :
       st.Sid == "AdjuntarSoloPoliticasPermitidas" && length(st.Condition.ArnEquals["iam:PolicyARN"]) == 5
     ])
     error_message = "Solo se pueden adjuntar a los roles del proyecto las cinco políticas administradas de la lista."
@@ -119,7 +123,7 @@ run "el_despliegue_puede_leer_las_etiquetas_de_sus_roles" {
 
   assert {
     condition = anytrue([
-      for st in jsondecode(aws_iam_policy.despliegue.policy).Statement :
+      for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement :
       st.Sid == "RolesDelProyecto" && contains(st.Action, "iam:ListRoleTags") && contains(st.Action, "iam:TagRole")
     ])
     error_message = "El proveedor de Terraform lee las etiquetas de cada rol: sin iam:ListRoleTags el apply falla al refrescar."
@@ -131,7 +135,7 @@ run "los_servicios_regionales_solo_en_la_region_del_laboratorio" {
 
   assert {
     condition = anytrue([
-      for st in jsondecode(aws_iam_policy.despliegue.policy).Statement :
+      for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement :
       st.Sid == "ServiciosRegionalesDelStack" && st.Condition.StringEquals["aws:RequestedRegion"] == "us-east-2"
     ])
     error_message = "Los servicios regionales solo se permiten en us-east-2."
@@ -160,7 +164,7 @@ run "el_plan_solo_escribe_archivos_de_bloqueo_y_lee_la_configuracion" {
   assert {
     condition = anytrue([
       for st in jsondecode(aws_iam_role_policy.plan_estado.policy).Statement :
-      st.Sid == "NoLeerOtrosParametros" && st.Effect == "Deny" && endswith(st.NotResource, ":parameter/hcm/*")
+      st.Sid == "NoLeerOtrosParametros" && st.Effect == "Deny" && anytrue([for r in st.NotResource : endswith(r, ":parameter/hcm-*/*")]) && anytrue([for r in st.NotResource : endswith(r, ":parameter/hcm/*")])
     ])
     error_message = "El plan debe poder leer los parámetros de configuración del proyecto (Terraform los refresca) y ningún otro."
   }
@@ -179,12 +183,12 @@ run "con_identificador_inmutable_solo_confia_en_ese_prefijo" {
   }
 
   assert {
-    condition     = strcontains(aws_iam_role.despliegue.assume_role_policy, "repo:AngelTR09@235907005/historial-clinico-mascotas@1408882331:environment:dev")
+    condition     = strcontains(aws_iam_role.despliegue["dev"].assume_role_policy, "repo:AngelTR09@235907005/historial-clinico-mascotas@1408882331:environment:dev")
     error_message = "El rol de despliegue debe confiar en el environment dev con el mismo prefijo inmutable."
   }
 
   assert {
-    condition     = !strcontains(aws_iam_role.plan.assume_role_policy, "repo:AngelTR09/historial-clinico-mascotas") && !strcontains(aws_iam_role.despliegue.assume_role_policy, "repo:AngelTR09/historial-clinico-mascotas")
+    condition     = !strcontains(aws_iam_role.plan.assume_role_policy, "repo:AngelTR09/historial-clinico-mascotas") && !strcontains(aws_iam_role.despliegue["dev"].assume_role_policy, "repo:AngelTR09/historial-clinico-mascotas")
     error_message = "Con identificador inmutable no se acepta el sub clásico por nombre: un repositorio recreado con el mismo nombre podría usarlo."
   }
 }
@@ -203,20 +207,20 @@ run "rechaza_environment_con_comodin" {
   command = plan
 
   variables {
-    entorno_despliegue = "dev*"
+    entornos_despliegue = ["dev*"]
   }
 
-  expect_failures = [var.entorno_despliegue]
+  expect_failures = [var.entornos_despliegue]
 }
 
 run "rechaza_prefijo_de_estado_con_comodin" {
   command = plan
 
   variables {
-    prefijo_estado = "lab09/*"
+    raiz_estado = "lab09/*"
   }
 
-  expect_failures = [var.prefijo_estado]
+  expect_failures = [var.raiz_estado]
 }
 
 run "rechaza_repositorio_mal_formado" {
@@ -227,4 +231,107 @@ run "rechaza_repositorio_mal_formado" {
   }
 
   expect_failures = [var.repositorio_github]
+}
+
+run "hay_un_rol_aislado_por_entorno" {
+  command = plan
+
+  variables {
+    entornos_despliegue = ["dev", "qa", "prod"]
+  }
+
+  assert {
+    condition     = toset(keys(aws_iam_role.despliegue)) == toset(["dev", "qa", "prod"])
+    error_message = "Debe haber un rol de despliegue para dev, qa y prod."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno, rol in aws_iam_role.despliegue :
+      rol.name == "lab09-github-actions-${entorno}" && jsondecode(rol.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:AngelTR09/historial-clinico-mascotas:environment:${entorno}"
+    ])
+    error_message = "Cada rol lo asume solo el GitHub Environment de su entorno."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for entorno, politica in aws_iam_policy.despliegue : [
+        for st in jsondecode(politica.policy).Statement : [
+          for r in flatten([st.Resource]) : [
+            for otro in setsubtract(["dev", "qa", "prod"], [entorno]) :
+            !strcontains(r, "hcm-${otro}-") && !strcontains(r, "/lab09/${otro}/")
+          ]
+        ] if st.Effect == "Allow"
+      ]
+    ]))
+    error_message = "Ninguna sentencia Allow de un entorno puede nombrar recursos ni estado de otro."
+  }
+
+  assert {
+    condition = alltrue([
+      for entorno, politica in aws_iam_policy.despliegue : anytrue([
+        for st in jsondecode(politica.policy).Statement :
+        st.Sid == "LeerYEscribirElEstado" && st.Resource == "arn:aws:s3:::hcm-tfstate-123456789012-us-east-2/lab09/${entorno}/terraform.tfstate"
+        ]) && anytrue([
+        for st in jsondecode(politica.policy).Statement :
+        st.Sid == "NoTocarOtroEntorno" && st.Condition.StringNotEquals["aws:ResourceTag/Env"] == [entorno, "bootstrap"]
+      ])
+    ])
+    error_message = "Cada entorno escribe solo su estado y tiene negado lo etiquetado con otro Env."
+  }
+
+  assert {
+    condition     = alltrue([for politica in aws_iam_policy.despliegue : length(politica.policy) < 6144])
+    error_message = "Una política administrada de IAM no puede pasar de 6144 caracteres."
+  }
+}
+
+run "rechaza_un_entorno_con_guion" {
+  command = plan
+
+  variables {
+    entornos_despliegue = ["dev", "dev-2"]
+  }
+
+  expect_failures = [var.entornos_despliegue]
+}
+
+run "prod_no_tiene_rol_hasta_que_se_agregue" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(aws_iam_role.despliegue)) == toset(["dev", "qa"])
+    error_message = "Por defecto solo dev y qa: prod se habilita después de revisar permisos, protección y aprobaciones."
+  }
+}
+
+run "dev_conserva_sus_nombres_y_su_descripcion" {
+  command = plan
+
+  assert {
+    condition     = aws_iam_role.despliegue["dev"].name == "lab09-github-actions-dev" && anytrue([for st in jsondecode(aws_iam_policy.despliegue["dev"].policy).Statement : st.Sid == "PasarRolesSoloAEcsLambdaYBackup" && st.Resource == "arn:aws:iam::123456789012:role/hcm-*"])
+    error_message = "dev conserva el nombre de su rol y el prefijo hcm de sus recursos."
+  }
+}
+
+run "dev_tiene_negados_los_nombres_de_qa_prod_y_github" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(aws_iam_role_policy.despliegue_nombres_ajenos)) == toset(["dev"])
+    error_message = "Solo el patrón de dev alcanza nombres ajenos."
+  }
+
+  assert {
+    condition = alltrue([
+      for r in ["arn:aws:iam::123456789012:role/hcm-qa-*", "arn:aws:iam::123456789012:role/hcm-prod-*", "arn:aws:iam::123456789012:role/hcm-github-*", "arn:aws:s3:::hcm-qa-*", "arn:aws:s3:::hcm-prod-*/*"] :
+      contains(jsondecode(aws_iam_role_policy.despliegue_nombres_ajenos["dev"].policy).Statement[0].Resource, r)
+    ]) && jsondecode(aws_iam_role_policy.despliegue_nombres_ajenos["dev"].policy).Statement[0].Effect == "Deny"
+    error_message = "dev tiene negado, aunque su patrón los alcance, lo de qa, lo de prod (aun sin rol) y los roles de GitHub."
+  }
+
+  assert {
+    condition     = !anytrue([for r in jsondecode(aws_iam_role_policy.despliegue_nombres_ajenos["dev"].policy).Statement[0].Resource : r == "arn:aws:iam::123456789012:role/hcm-*" || r == "arn:aws:s3:::hcm-web-*" || r == "arn:aws:s3:::hcm-evidencias-*"])
+    error_message = "La negación no puede tocar los recursos propios de dev."
+  }
 }

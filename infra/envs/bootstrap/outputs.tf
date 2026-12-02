@@ -8,9 +8,9 @@ output "arn_rol_plan" {
   value       = module.github_oidc.arn_rol_plan
 }
 
-output "arn_rol_despliegue" {
-  description = "Valor de la variable de GitHub AWS_ROLE_ARN (rol que solo asume el environment dev)."
-  value       = module.github_oidc.arn_rol_despliegue
+output "arns_roles_despliegue" {
+  description = "Valor de la variable AWS_ROLE_ARN de cada GitHub Environment (dev, qa, prod): cada rol solo lo asume el suyo."
+  value       = module.github_oidc.arns_roles_despliegue
 }
 
 output "arn_clave_estado" {
