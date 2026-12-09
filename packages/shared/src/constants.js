@@ -22,5 +22,9 @@ export const CUOTA_OCR_DIARIA_POR_DUENO = 20;
 export const DIAS_VENTANA_RECORDATORIO_VACUNA = 30;
 /** Cada cuántos meses se repite la desparasitación: no hay catálogo, se usa el intervalo habitual de una mascota adulta. */
 export const MESES_VIGENCIA_DESPARASITACION = 3;
+/** Hasta cuántos meses adelante puede el dueño fechar un evento para dejarlo como recordatorio. */
+export const MESES_MAXIMOS_RECORDATORIO_PROGRAMADO = 1;
+/** Días que un recordatorio programado sigue a la vista después de su fecha. */
+export const DIAS_GRACIA_RECORDATORIO_PROGRAMADO = 7;
 /** Retención mínima del log de auditoría en años (RN 9). */
 export const ANIOS_RETENCION_AUDITORIA = 5;

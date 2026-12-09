@@ -32,6 +32,14 @@ describe("renderizarCorreo", () => {
         expect(cuerpo).not.toMatch(/vacuna/i);
     });
 
+    it("un evento programado se anuncia con su fecha y lo que toca", () => {
+        const datos = { nombreMascota: "Mony", vacuna: "Chequeo: Control anual", vencimiento: "2027-01-08", tipo: "programado" };
+        const previo = renderizarCorreo("recordatorio_vencimiento_vacuna", { ...datos, etapa: "por_vencer" });
+        expect(previo.asunto).toBe("Recordatorio programado: Mony");
+        expect(previo.cuerpo).toContain("2027-01-08: Chequeo: Control anual");
+        expect(renderizarCorreo("recordatorio_vencimiento_vacuna", { ...datos, etapa: "vencido" }).asunto).toBe("Llegó la fecha: Mony");
+    });
+
     it("el recordatorio distingue el aviso previo del que llega con la fecha ya pasada", () => {
         const datos = { nombreMascota: "Luna", vacuna: "Antirrábica", vencimiento: "2026-11-01" };
         expect(renderizarCorreo("recordatorio_vencimiento_vacuna", { ...datos, etapa: "por_vencer" }).asunto).toBe("Vacuna por vencer: Luna");

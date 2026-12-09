@@ -1,8 +1,9 @@
-import { DIAS_VENTANA_RECORDATORIO_VACUNA, MESES_VIGENCIA_DESPARASITACION } from "@hcm/shared";
-import { and, eq, max, ne, notExists, sql } from "drizzle-orm";
+import { DIAS_GRACIA_RECORDATORIO_PROGRAMADO, DIAS_VENTANA_RECORDATORIO_VACUNA, fechaEnLima, MESES_VIGENCIA_DESPARASITACION } from "@hcm/shared";
+import { and, eq, gte, max, ne, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "../../db/client.js";
 import { eventosSalud, duenos, mascotas, catalogoVacunas } from "../../db/schema.js";
+import { programado, yaOcurrido } from "../health/scheduled-events.js";
 /**
  * Un evento corregido por otro posterior (RN 2) no cuenta: un registro equivocado no debe adelantar ni
  * posponer un aviso. Vale para vacunas y desparasitaciones.
@@ -40,7 +41,7 @@ async function buscarVacunasVencidas(fechaReferencia, idDueno) {
         .innerJoin(catalogoVacunas, eq(catalogoVacunas.id, eventosSalud.vacunaCanonicaId))
         .innerJoin(mascotas, eq(mascotas.id, eventosSalud.idMascota))
         .innerJoin(duenos, eq(duenos.id, mascotas.idDueno))
-        .where(and(eq(eventosSalud.tipo, "vacuna"), ne(mascotas.estado, "fallecida"), idDueno ? eq(mascotas.idDueno, idDueno) : undefined, sinCorreccionPosterior()));
+        .where(and(eq(eventosSalud.tipo, "vacuna"), ne(mascotas.estado, "fallecida"), idDueno ? eq(mascotas.idDueno, idDueno) : undefined, sinCorreccionPosterior(), yaOcurrido()));
     const ultimaPorMascotaYVacuna = new Map();
     for (const fila of filas) {
         const clave = `${fila.idMascota}:${fila.vacunaCanonicaId}`;
@@ -75,7 +76,7 @@ async function buscarDesparasitacionesVencidas(fechaReferencia, idDueno) {
         .from(eventosSalud)
         .innerJoin(mascotas, eq(mascotas.id, eventosSalud.idMascota))
         .innerJoin(duenos, eq(duenos.id, mascotas.idDueno))
-        .where(and(eq(eventosSalud.tipo, "desparasitacion"), ne(mascotas.estado, "fallecida"), idDueno ? eq(mascotas.idDueno, idDueno) : undefined, sinCorreccionPosterior()))
+        .where(and(eq(eventosSalud.tipo, "desparasitacion"), ne(mascotas.estado, "fallecida"), idDueno ? eq(mascotas.idDueno, idDueno) : undefined, sinCorreccionPosterior(), yaOcurrido()))
         .groupBy(mascotas.id, mascotas.nombre, duenos.correo);
     const limiteMs = fechaReferencia.getTime() + DIAS_VENTANA_RECORDATORIO_VACUNA * 24 * 60 * 60 * 1000;
     const vencidos = [];
@@ -87,8 +88,37 @@ async function buscarDesparasitacionesVencidas(fechaReferencia, idDueno) {
     }
     return vencidos;
 }
-/** Todo lo que vence dentro de la ventana de aviso: vacunas y desparasitaciones. */
+const ETIQUETA_TIPO = { vacuna: "Vacuna", chequeo: "Chequeo", tratamiento: "Tratamiento", desparasitacion: "Desparasitación" };
+
+/**
+ * Recordatorios que el dueño programó al fechar un evento a futuro. Se muestran desde que se crean
+ * (como mucho un mes antes) hasta unos días después de su fecha. Registrar lo que se hizo con
+ * "Corregir" (RN 2) los retira.
+ */
+async function buscarProgramados(fechaReferencia, idDueno) {
+    const desde = new Date(fechaReferencia.getTime() - DIAS_GRACIA_RECORDATORIO_PROGRAMADO * 24 * 60 * 60 * 1000);
+    const filas = await db
+        .select({
+        idEvento: eventosSalud.id,
+        idMascota: mascotas.id,
+        nombreMascota: mascotas.nombre,
+        correoDueno: duenos.correo,
+        tipoEvento: eventosSalud.tipo,
+        texto: eventosSalud.textoOriginal,
+        fechaEvento: eventosSalud.fechaEvento,
+    })
+        .from(eventosSalud)
+        .innerJoin(mascotas, eq(mascotas.id, eventosSalud.idMascota))
+        .innerJoin(duenos, eq(duenos.id, mascotas.idDueno))
+        .where(and(programado(), gte(eventosSalud.fechaEvento, fechaEnLima(desde)), ne(mascotas.estado, "fallecida"), idDueno ? eq(mascotas.idDueno, idDueno) : undefined, sinCorreccionPosterior()));
+    return filas.map((fila) => {
+        const [anio, mes, dia] = fila.fechaEvento.split("-").map(Number);
+        return { tipo: "programado", concepto: `programado:${fila.idEvento}`, idMascota: fila.idMascota, nombreMascota: fila.nombreMascota, ownerEmail: fila.correoDueno, nombreCanonico: `${ETIQUETA_TIPO[fila.tipoEvento]}: ${fila.texto}`, dueDate: new Date(anio, mes - 1, dia) };
+    });
+}
+
+/** Vacunas y desparasitaciones que vencen dentro de la ventana de aviso, más los eventos programados. */
 export async function buscarRecordatoriosVencidos(fechaReferencia, idDueno) {
-    const [vacunas, desparasitaciones] = await Promise.all([buscarVacunasVencidas(fechaReferencia, idDueno), buscarDesparasitacionesVencidas(fechaReferencia, idDueno)]);
-    return [...vacunas, ...desparasitaciones];
+    const grupos = await Promise.all([buscarVacunasVencidas(fechaReferencia, idDueno), buscarDesparasitacionesVencidas(fechaReferencia, idDueno), buscarProgramados(fechaReferencia, idDueno)]);
+    return grupos.flat();
 }

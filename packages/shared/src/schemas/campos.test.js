@@ -1,3 +1,5 @@
+import { esEventoProgramado } from "./health-event.js";
+import { esquemaFechaEvento, sumarMesesIso } from "./campos.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
@@ -96,9 +98,9 @@ describe("evento de salud", () => {
         expect(ok(esquemaCreacionEventoSalud, { ...evento, nombreProfesional: "Dra. Rojas" })).toBe(true);
     });
 
-    it("rechaza fechas futuras, textos enormes, etiquetas y profesionales con dígitos", () => {
-        const manana = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
-        expect(ok(esquemaCreacionEventoSalud, { ...evento, fechaEvento: manana })).toBe(false);
+    it("rechaza fechas a más de un mes, textos enormes, etiquetas y profesionales con dígitos", () => {
+        const lejana = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10);
+        expect(ok(esquemaCreacionEventoSalud, { ...evento, fechaEvento: lejana })).toBe(false);
         expect(ok(esquemaCreacionEventoSalud, { ...evento, textoOriginal: "v".repeat(1000) })).toBe(false);
         expect(ok(esquemaCreacionEventoSalud, { ...evento, textoOriginal: "<img src=x onerror=alert(1)>" })).toBe(false);
         expect(ok(esquemaCreacionEventoSalud, { ...evento, textoOriginal: "x" })).toBe(false);
@@ -161,5 +163,32 @@ describe("atención del veterinario: solo de hoy o de la última semana", () => 
             expect(ok(esquemaCreacionEventoSaludVeterinario, atencion(fecha))).toBe(false);
         }
         expect(ok(esquemaCreacionEventoSalud, { ...atencion(dia(270)), idMascota: randomUUID() })).toBe(true);
+    });
+});
+
+describe("fecha de un evento del dueño: pasada o como recordatorio", () => {
+    const hoy = () => new Date().toISOString().slice(0, 10);
+
+    it("sumar un mes respeta el último día de los meses cortos y el cambio de año", () => {
+        expect(sumarMesesIso("2026-12-08", 1)).toBe("2027-01-08");
+        expect(sumarMesesIso("2027-01-31", 1)).toBe("2027-02-28");
+        expect(sumarMesesIso("2028-01-31", 1)).toBe("2028-02-29");
+    });
+
+    it("acepta hasta un mes adelante y rechaza un día más", () => {
+        const esquema = esquemaFechaEvento(30, "La fecha del evento");
+        const limite = sumarMesesIso(hoy(), 1);
+        const despues = new Date(new Date(`${limite}T00:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
+        expect(esquema.safeParse("2024-05-01").success).toBe(true);
+        expect(esquema.safeParse(limite).success).toBe(true);
+        expect(esquema.safeParse(despues).error.issues[0].message).toBe("La fecha del evento puede ser como máximo un mes después de hoy");
+    });
+
+    it("es recordatorio lo fechado después del día (en Lima) en que se registró, salvo lo del veterinario", () => {
+        // 03:00 UTC del 9 todavía es 8 de diciembre en Lima.
+        const evento = { creadoEn: "2026-12-09T03:00:00.000Z", nivelConfianza: "declarado" };
+        expect(esEventoProgramado({ ...evento, fechaEvento: "2026-12-09" })).toBe(true);
+        expect(esEventoProgramado({ ...evento, fechaEvento: "2026-12-08" })).toBe(false);
+        expect(esEventoProgramado({ ...evento, fechaEvento: "2026-12-09", nivelConfianza: "verificado" })).toBe(false);
     });
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { esquemaFechaPasada, esquemaFechaReciente, esquemaNombrePersona, esquemaTextoLibre, LIMITES } from "./campos.js";
+import { esquemaFechaEvento, esquemaFechaReciente, fechaEnLima, esquemaNombrePersona, esquemaTextoLibre, LIMITES } from "./campos.js";
 import { NIVELES_CONFIANZA, TIPOS_EVENTO_SALUD } from "../constants.js";
 import { esquemaClaveIdempotencia, esquemaId, esquemaFechaIso, esquemaFechaHoraIso, esquemaTextoNoVacio, textoOpcional } from "./primitives.js";
 export const tipoEventoSaludSchema = z.enum(TIPOS_EVENTO_SALUD);
@@ -30,13 +30,21 @@ export const esquemaEventoSalud = z.object({
 export const esquemaCreacionEventoSalud = z.object({
     idMascota: esquemaId,
     tipo: tipoEventoSaludSchema,
-    // Un evento ya ocurrió: no puede ser futuro. Hasta 30 años atrás (la vida de una mascota).
-    fechaEvento: esquemaFechaPasada(30, "La fecha del evento"),
+    // Hasta 30 años atrás (la vida de una mascota) o hasta un mes adelante, como recordatorio.
+    fechaEvento: esquemaFechaEvento(30, "La fecha del evento"),
     textoOriginal: esquemaTextoLibre(2, LIMITES.textoEvento, "El detalle del evento"),
     nombreProfesional: textoOpcional(esquemaNombrePersona(LIMITES.nombreProfesional, "El nombre del profesional").optional()),
     corrigeEventoId: esquemaId.optional(),
     claveIdempotencia: esquemaClaveIdempotencia,
 });
+
+/**
+ * Un evento fechado después del día en que se registró es un recordatorio: todavía no ocurrió, así
+ * que no cuenta como vacuna ni desparasitación aplicada. Lo del veterinario siempre ya ocurrió.
+ */
+export function esEventoProgramado({ fechaEvento, creadoEn, nivelConfianza }) {
+    return nivelConfianza !== "verificado" && fechaEvento > fechaEnLima(new Date(creadoEn));
+}
 
 /**
  * Registro de evento por un veterinario con acceso a la mascota (RN 3, RNF 01 y 04). La

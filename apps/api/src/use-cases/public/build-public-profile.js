@@ -2,6 +2,7 @@ import { and, desc, eq, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "../../db/client.js";
 import { catalogoVacunas, eventosSalud, mascotas } from "../../db/schema.js";
+import { yaOcurrido } from "../health/scheduled-events.js";
 
 const DIAS_VIGENCIA_HEURISTICA = 365;
 const MAXIMO_VACUNAS_PUBLICAS = 5;
@@ -25,7 +26,7 @@ function edadEnMeses(fechaNacimientoAprox) {
  * `estadoVacunacion` es una heurística por fecha del último evento tipo 'vacuna'.
  */
 async function perfilDeMascota(mascota) {
-    // Una vacuna corregida por un evento posterior (RN 2) no debe aparecer como vigente en la ficha pública.
+    // Ni una vacuna corregida por un evento posterior (RN 2) ni una apenas programada deben figurar como puestas.
     const correccion = alias(eventosSalud, "correccion");
     const vacunas = await db
         .select({
@@ -36,7 +37,7 @@ async function perfilDeMascota(mascota) {
     })
         .from(eventosSalud)
         .leftJoin(catalogoVacunas, eq(eventosSalud.vacunaCanonicaId, catalogoVacunas.id))
-        .where(and(eq(eventosSalud.idMascota, mascota.id), eq(eventosSalud.tipo, "vacuna"), notExists(db.select({ uno: sql `1` }).from(correccion).where(eq(correccion.corrigeEventoId, eventosSalud.id)))))
+        .where(and(eq(eventosSalud.idMascota, mascota.id), eq(eventosSalud.tipo, "vacuna"), yaOcurrido(), notExists(db.select({ uno: sql `1` }).from(correccion).where(eq(correccion.corrigeEventoId, eventosSalud.id)))))
         .orderBy(desc(eventosSalud.fechaEvento))
         .limit(MAXIMO_VACUNAS_PUBLICAS);
     const ultimaVacuna = vacunas[0];

@@ -1,3 +1,5 @@
+import { esEventoProgramado } from "@hcm/shared";
+import { InsigniaProgramado } from "../../components/ui/scheduled-badge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bug, Clock, CornerDownRight, ExternalLink, FileText, Pill as TreatmentIcon, PawPrint, ScanText, Stethoscope, Syringe } from "lucide-react";
 import { Navigate, useLocation, useParams } from "react-router-dom";
@@ -106,7 +108,7 @@ function DetalleEvento({ evento }) {
         {evento.nombreVacunaCanonica && evento.nombreVacunaCanonica !== evento.textoOriginal && (<p className="break-words text-xs text-ink-faint">Declarado como: {evento.textoOriginal}</p>)}
         <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
           <span>{evento.fechaEvento}</span>
-          <InsigniaConfianza nivel={evento.nivelConfianza}/>
+          {esEventoProgramado(evento) ? <InsigniaProgramado /> : <InsigniaConfianza nivel={evento.nivelConfianza}/>}
         </div>
         <p className="mt-1 text-xs text-ink-faint">
           Registrado por {evento.nombreProfesional ?? (evento.nivelConfianza === "verificado" ? "un veterinario" : "el dueño (sin profesional indicado)")} · capturado el {formatearFechaHora(evento.creadoEn)}

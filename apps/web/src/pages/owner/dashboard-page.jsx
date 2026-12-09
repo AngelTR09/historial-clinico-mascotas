@@ -144,10 +144,10 @@ export function PaginaPanel() {
       <main id="contenido" className="mx-auto max-w-page px-4 py-6 sm:px-6 sm:py-8">
         <EncabezadoSeccion sobretitulo="Dueño" titulo="Mis mascotas" descripcion="Expedientes de salud y placas QR de tus mascotas."/>
 
-        {!!consultaRecordatorios.data?.length && (<Aviso variante="info" titulo="Vacunas y desparasitaciones por vencer" className="mb-6">
+        {!!consultaRecordatorios.data?.length && (<Aviso variante="info" titulo="Recordatorios" className="mb-6">
             <ul className="space-y-1">
-              {consultaRecordatorios.data.map((recordatorio) => (<li key={`${recordatorio.idMascota}-${recordatorio.vacuna}`}>
-                  <span className="font-medium">{recordatorio.nombreMascota}</span> · {recordatorio.vacuna} · vence el{" "}
+              {consultaRecordatorios.data.map((recordatorio) => (<li key={`${recordatorio.idMascota}-${recordatorio.vacuna}-${recordatorio.vencimiento}`}>
+                  <span className="font-medium">{recordatorio.nombreMascota}</span> · {recordatorio.vacuna} · {recordatorio.tipo === "programado" ? "programado para el" : "vence el"}{" "}
                   {recordatorio.vencimiento}
                 </li>))}
             </ul>

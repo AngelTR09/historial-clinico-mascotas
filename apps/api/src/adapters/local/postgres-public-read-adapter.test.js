@@ -26,6 +26,13 @@ describe("AdaptadorLecturaPublicaPostgres", () => {
         expect(perfil?.vacunas.map((vacuna) => vacuna.nombre)).toEqual(["Antirrábica"]);
         expect(perfil?.vacunas[0]).toMatchObject({ fecha: "2026-01-11", nivelConfianza: "declarado" });
     });
+    it("una vacuna apenas programada no figura como puesta en la ficha pública", async () => {
+        const { idDueno, idMascota, tokenQr } = await crearDuenoYMascotaAislados(rastreador);
+        const enDosSemanas = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+        await crearEventoSaludAislado(rastreador, { idMascota, idDueno, tipo: "vacuna", textoOriginal: "Antirrábica", fechaEvento: enDosSemanas });
+        const perfil = await new AdaptadorLecturaPublicaPostgres().getPetProfileByQrToken(tokenQr);
+        expect(perfil).toMatchObject({ vacunas: [], estadoVacunacion: "sin_registro" });
+    });
     it("proyecta los datos de identificación y cuidado que rellena el dueño", async () => {
         const { tokenQr } = await crearDuenoYMascotaAislados(rastreador, "perro", {
             colorSenas: "manchas blancas en el pecho, oreja caída",
