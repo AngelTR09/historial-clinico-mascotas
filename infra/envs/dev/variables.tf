@@ -73,7 +73,7 @@ variable "correo_api" {
 variable "api_privada" {
   type        = bool
   description = "ECS Fargate en las subredes privadas, sin IP pública ni NAT. Agrega endpoints de interfaz que cobran por hora y por zona: habilitar solo con el costo aprobado (docs/adr/0001-api-en-subredes-privadas.md) y con el correo resuelto (correo_api = \"cola\" o servicio_endpoint_correo)."
-  default     = false
+  default     = true
 }
 
 variable "servicio_endpoint_correo" {
@@ -119,7 +119,7 @@ variable "autenticacion" {
 variable "endpoint_cognito" {
   type        = bool
   description = "Endpoint cognito-idp para la API privada con Cognito. Cobra por hora y por zona; sin comprobar que sirva el JWKS."
-  default     = false
+  default     = true
 }
 
 variable "carga_masiva_habilitada" {
