@@ -29,6 +29,13 @@ async function crearAdministrador() {
     await db.update(duenos).set({ esAdministrador: true }).where(eq(duenos.id, admin.id));
     return admin;
 }
+// Hay un solo administrador general: cada prueba que lo necesita lo toma y lo suelta (no corren a la vez en un mismo archivo).
+async function crearAdministradorGeneral() {
+    const general = await crearDuenoAislado(rastreador);
+    await db.update(duenos).set({ esAdministrador: true, esAdministradorGeneral: true }).where(eq(duenos.id, general.id));
+    return general;
+}
+const estadoDe = async (id) => (await db.select({ esAdministrador: duenos.esAdministrador, suspendidoEn: duenos.suspendidoEn }).from(duenos).where(eq(duenos.id, id)))[0];
 const pedir = async (metodo, url, idDueno, payload) => app.inject({ method: metodo, url, headers: idDueno ? await encabezado(idDueno) : {}, payload });
 
 describe("acceso al panel de administración", () => {
@@ -45,6 +52,7 @@ describe("acceso al panel de administración", () => {
             ["POST", `/admin/veterinarios/${vet.id}/estado`, { estado: "aprobado" }],
             ["GET", "/admin/duenos"],
             ["POST", `/admin/duenos/${dueno.id}/suspension`, { suspendido: true }],
+            ["POST", `/admin/duenos/${dueno.id}/administrador`, { administrador: true }],
         ]) {
             expect((await pedir(metodo, url, dueno.id, payload)).statusCode, `${metodo} ${url}`).toBe(403);
         }
@@ -56,7 +64,7 @@ describe("acceso al panel de administración", () => {
         const admin = await crearAdministrador();
         const respuesta = await pedir("GET", "/admin/yo", admin.id);
         expect(respuesta.statusCode).toBe(200);
-        expect(respuesta.json()).toEqual({ administrador: true });
+        expect(respuesta.json()).toEqual({ administrador: true, general: false });
     });
 });
 
@@ -104,7 +112,7 @@ describe("dueños", () => {
         const lista = (await pedir("GET", "/admin/duenos", admin.id)).json();
         const fila = lista.find((d) => d.id === dueno.id);
         expect(fila).toMatchObject({ correo: dueno.email, mascotas: 0, suspendidoEn: null, esAdministrador: false });
-        expect(Object.keys(fila).sort()).toEqual(["apellidos", "correo", "creadoEn", "esAdministrador", "id", "mascotas", "nombres", "suspendidoEn"]);
+        expect(Object.keys(fila).sort()).toEqual(["apellidos", "correo", "creadoEn", "esAdministrador", "esAdministradorGeneral", "id", "mascotas", "nombres", "suspendidoEn"]);
     });
 
     it("una cuenta suspendida recibe 403 en cualquier ruta de dueño y vuelve a funcionar al reactivarla", async () => {
@@ -120,12 +128,72 @@ describe("dueños", () => {
         expect((await pedir("GET", "/pets", dueno.id)).statusCode).toBe(200);
     });
 
-    it("un administrador no puede suspenderse a sí mismo ni a otro administrador", async () => {
+    it("un administrador común no puede suspenderse a sí mismo ni a otro administrador", async () => {
         const admin = await crearAdministrador();
         const otro = await crearAdministrador();
         expect((await pedir("POST", `/admin/duenos/${admin.id}/suspension`, admin.id, { suspendido: true })).statusCode).toBe(409);
         expect((await pedir("POST", `/admin/duenos/${otro.id}/suspension`, admin.id, { suspendido: true })).statusCode).toBe(403);
         expect((await pedir("POST", `/admin/duenos/${randomUUID()}/suspension`, admin.id, { suspendido: true })).statusCode).toBe(404);
         expect((await pedir("POST", `/admin/duenos/${otro.id}/suspension`, admin.id, { suspendido: "si" })).statusCode).toBe(400);
+    });
+});
+
+describe("administrador general", () => {
+    it("se identifica como general y el administrador común no puede nombrar ni quitar administradores", async () => {
+        const general = await crearAdministradorGeneral();
+        expect((await pedir("GET", "/admin/yo", general.id)).json()).toEqual({ administrador: true, general: true });
+        const comun = await crearAdministrador();
+        const dueno = await crearDuenoAislado(rastreador);
+        const respuesta = await pedir("POST", `/admin/duenos/${dueno.id}/administrador`, comun.id, { administrador: true });
+        expect(respuesta.statusCode).toBe(403);
+        expect(respuesta.json().error).toMatch(/administrador general/);
+        expect((await estadoDe(dueno.id)).esAdministrador).toBe(false);
+        expect((await pedir("POST", `/admin/duenos/${comun.id}/administrador`, comun.id, { administrador: false })).statusCode).toBe(403);
+    });
+
+    it("nombra administrador a un dueño y le quita el cargo; el nombrado ya entra al panel y al perder el cargo deja de entrar", async () => {
+        const general = await crearAdministradorGeneral();
+        const dueno = await crearDuenoAislado(rastreador);
+        expect((await pedir("GET", "/admin/yo", dueno.id)).statusCode).toBe(403);
+        const nombrado = await pedir("POST", `/admin/duenos/${dueno.id}/administrador`, general.id, { administrador: true });
+        expect(nombrado.json()).toEqual({ id: dueno.id, administrador: true });
+        expect((await pedir("GET", "/admin/yo", dueno.id)).json()).toEqual({ administrador: true, general: false });
+        await pedir("POST", `/admin/duenos/${dueno.id}/administrador`, general.id, { administrador: false });
+        expect((await pedir("GET", "/admin/yo", dueno.id)).statusCode).toBe(403);
+        expect((await pedir("POST", `/admin/duenos/${dueno.id}/administrador`, general.id, { administrador: "si" })).statusCode).toBe(400);
+        expect((await pedir("POST", `/admin/duenos/${randomUUID()}/administrador`, general.id, { administrador: true })).statusCode).toBe(404);
+    });
+
+    it("suspende y reactiva a otros administradores; el común no puede, y al general nadie lo toca", async () => {
+        const general = await crearAdministradorGeneral();
+        const comun = await crearAdministrador();
+        const otro = await crearAdministrador();
+        expect((await pedir("POST", `/admin/duenos/${otro.id}/suspension`, comun.id, { suspendido: true })).statusCode).toBe(403);
+        expect((await pedir("POST", `/admin/duenos/${otro.id}/suspension`, general.id, { suspendido: true })).statusCode).toBe(200);
+        expect((await pedir("GET", "/admin/yo", otro.id)).statusCode).toBe(403);
+        expect((await pedir("POST", `/admin/duenos/${otro.id}/suspension`, comun.id, { suspendido: false })).statusCode).toBe(403);
+        expect((await pedir("POST", `/admin/duenos/${otro.id}/suspension`, general.id, { suspendido: false })).statusCode).toBe(200);
+        expect((await pedir("GET", "/admin/yo", otro.id)).statusCode).toBe(200);
+        expect((await pedir("POST", `/admin/duenos/${general.id}/suspension`, comun.id, { suspendido: true })).statusCode).toBe(403);
+        expect((await pedir("POST", `/admin/duenos/${general.id}/suspension`, general.id, { suspendido: true })).statusCode).toBe(409);
+        expect((await estadoDe(general.id)).suspendidoEn).toBeNull();
+    });
+
+    it("no cambia su propio cargo, y no nombra a una cuenta suspendida", async () => {
+        const general = await crearAdministradorGeneral();
+        expect((await pedir("POST", `/admin/duenos/${general.id}/administrador`, general.id, { administrador: false })).statusCode).toBe(409);
+        const suspendida = await crearDuenoAislado(rastreador);
+        await pedir("POST", `/admin/duenos/${suspendida.id}/suspension`, general.id, { suspendido: true });
+        expect((await pedir("POST", `/admin/duenos/${suspendida.id}/administrador`, general.id, { administrador: true })).statusCode).toBe(409);
+        expect((await estadoDe(suspendida.id)).esAdministrador).toBe(false);
+    });
+
+    it("la base impide un segundo administrador general o uno que no sea administrador", async () => {
+        const general = await crearAdministradorGeneral();
+        const otro = await crearAdministrador();
+        await expect(db.update(duenos).set({ esAdministradorGeneral: true }).where(eq(duenos.id, otro.id))).rejects.toThrow();
+        const sinCargo = await crearDuenoAislado(rastreador);
+        await expect(db.update(duenos).set({ esAdministradorGeneral: true }).where(eq(duenos.id, sinCargo.id))).rejects.toThrow();
+        expect((await pedir("GET", "/admin/yo", general.id)).json().general).toBe(true);
     });
 });

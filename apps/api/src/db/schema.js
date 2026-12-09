@@ -38,7 +38,12 @@ export const duenos = pgTable("owners", {
     esAdministrador: boolean("is_admin").notNull().default(false),
     // Cuenta suspendida por un administrador: la sesión sigue válida, pero toda solicitud se rechaza.
     suspendidoEn: timestamp("suspended_at", { withTimezone: true }),
+    // El administrador general: el único que nombra, quita y suspende a los demás administradores.
+    esAdministradorGeneral: boolean("is_super_admin").notNull().default(false),
 }, (table) => [
+    // Hay uno solo, y es administrador: la base lo exige, no solo el código.
+    uniqueIndex("owners_admin_general_unico_idx").on(table.esAdministradorGeneral).where(sql `${table.esAdministradorGeneral}`),
+    check("owners_general_es_admin_chk", sql `${table.esAdministradorGeneral} = false OR ${table.esAdministrador} = true`),
     uniqueIndex("owners_doc_hmac_idx").on(table.hmacDocumento),
     uniqueIndex("owners_cognito_sub_idx").on(table.cognitoSub),
     // El correo es el nombre de usuario: único entre las cuentas que ya pueden iniciar sesión.
