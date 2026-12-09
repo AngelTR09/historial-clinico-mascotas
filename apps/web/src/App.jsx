@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequiereAutenticacion } from "./components/auth/require-auth";
 import { RequiereAutenticacionVeterinario } from "./components/auth/require-vet-auth";
+import { PaginaAdministracion } from "./pages/admin/admin-page";
 import { PaginaPanel } from "./pages/owner/dashboard-page";
 import { PaginaInicioSesion } from "./pages/auth/login-page";
 import { PaginaDetalleMascota } from "./pages/owner/pet-detail-page";
@@ -25,6 +26,9 @@ export function App() {
           </RequiereAutenticacion>}/>
       <Route path="/pets/:petId" element={<RequiereAutenticacion>
             <PaginaDetalleMascota />
+          </RequiereAutenticacion>}/>
+      <Route path="/admin" element={<RequiereAutenticacion>
+            <PaginaAdministracion />
           </RequiereAutenticacion>}/>
       <Route path="/p/:qrToken" element={<PaginaPerfilPublico />}/>
 

@@ -18,6 +18,7 @@
     "db:seed": "node src/db/seed.js",
     "db:reset": "node src/db/reset.js",
     "db:aprobar-vet": "node src/db/approve-vet.js",
+    "db:hacer-admin": "node src/db/make-admin.js",
     "reminders:run": "node src/workers/run-reminders-once.js",
     "trabajadores:empaquetar": "node scripts/empaquetar-trabajadores.js",
     "proyeccion:reconstruir": "node src/workers/run-projection-rebuild-once.js"

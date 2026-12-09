@@ -12,6 +12,7 @@ import { rutasDuenos } from "./routes/owners.js";
 import { rutasMascotas } from "./routes/pets.js";
 import { rutasPublicas } from "./routes/public.js";
 import { rutasRecordatorios } from "./routes/reminders.js";
+import { rutasAdministracion } from "./routes/admin.js";
 import { rutasTransferencias } from "./routes/transfers.js";
 import { rutasVistaVeterinario } from "./routes/vet-view.js";
 import { rutasVeterinarios } from "./routes/vets.js";
@@ -73,6 +74,7 @@ export async function buildApp(ports, opciones = {}) {
     await app.register(rutasVistaVeterinario, { ports });
     await app.register(rutasTransferencias, { ports });
     await app.register(rutasRecordatorios, { ports });
+    await app.register(rutasAdministracion, { ports });
     // Vincular cuentas solo tiene sentido si quien autentica es un proveedor externo (Cognito).
     if (usaSesionExterna(ports)) {
         await app.register(rutasCognito, { ports });

@@ -18,3 +18,4 @@ export * from "./schemas/idempotency.js";
 export * from "./schemas/reminder.js";
 export * from "./schemas/vet-pet-view.js";
 export * from "./schemas/vet-pet-registration.js";
+export * from "./schemas/admin.js";

@@ -18,6 +18,7 @@ import { TarjetaMascota } from "../../components/pets/pet-card";
 import { EncabezadoSeccion } from "../../components/ui/encabezado-seccion";
 import { entrada } from "../../lib/entrada";
 import { Entrada } from "../../components/ui/campo";
+import { EnlaceAdministracion } from "../admin/admin-page";
 export function PaginaPanel() {
     const queryClient = useQueryClient();
     const [idMascotaCopiada, setIdMascotaCopiada] = useState(null);
@@ -142,7 +143,7 @@ export function PaginaPanel() {
     return (<div className="min-h-screen bg-canvas">
       <EncabezadoPagina mostrarCerrarSesion/>
       <main id="contenido" className="mx-auto max-w-page px-4 py-6 sm:px-6 sm:py-8">
-        <EncabezadoSeccion sobretitulo="Dueño" titulo="Mis mascotas" descripcion="Expedientes de salud y placas QR de tus mascotas."/>
+        <EncabezadoSeccion sobretitulo="Dueño" titulo="Mis mascotas" descripcion="Expedientes de salud y placas QR de tus mascotas." acciones={<EnlaceAdministracion />}/>
 
         {!!consultaRecordatorios.data?.length && (<Aviso variante="info" titulo="Recordatorios" className="mb-6">
             <ul className="space-y-1">

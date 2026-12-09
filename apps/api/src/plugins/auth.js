@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm";
+import { db } from "../db/client.js";
+import { duenos } from "../db/schema.js";
 import { ErrorConflicto, ErrorProhibido, ErrorNoAutorizado, ErrorServicioNoDisponible } from "../domain/errors.js";
 export function tokenBearer(request) {
     const header = request.headers.authorization;
@@ -28,7 +31,10 @@ export function fabricaExigirSesionLocal(ports) {
         }
     };
 }
-/** Exige `Authorization: Bearer <token>` de dueño y adjunta `request.idDueno`. */
+/**
+ * Exige `Authorization: Bearer <token>` de dueño y adjunta `request.idDueno`. Una cuenta suspendida por un
+ * administrador conserva su sesión pero no puede hacer nada: se rechaza con 403 antes de llegar a la ruta.
+ */
 export function fabricaExigirDueno(ports) {
     return async function exigirDueno(request, _reply) {
         try {
@@ -37,6 +43,21 @@ export function fabricaExigirDueno(ports) {
         }
         catch (error) {
             throw errorDeSesion(error);
+        }
+        const [cuenta] = await db.select({ suspendidoEn: duenos.suspendidoEn, esAdministrador: duenos.esAdministrador }).from(duenos).where(eq(duenos.id, request.idDueno)).limit(1);
+        if (cuenta?.suspendidoEn) {
+            throw new ErrorProhibido("Tu cuenta está suspendida. Comunícate con el administrador.");
+        }
+        request.esAdministrador = cuenta?.esAdministrador === true;
+    };
+}
+/** Como `exigirDueno`, pero además la cuenta tiene que ser de administrador. */
+export function fabricaExigirAdministrador(ports) {
+    const exigirDueno = fabricaExigirDueno(ports);
+    return async function exigirAdministrador(request, reply) {
+        await exigirDueno(request, reply);
+        if (!request.esAdministrador) {
+            throw new ErrorProhibido("Solo un administrador puede hacer esto");
         }
     };
 }
