@@ -78,7 +78,7 @@ jobs:
         env:
           VITE_API_URL: /api
         run: |
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --ignore-scripts
           pnpm trabajadores:empaquetar
           pnpm --filter @hcm/web build
 

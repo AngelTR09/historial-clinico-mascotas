@@ -86,7 +86,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Migraciones - el esquema de Drizzle coincide con las migraciones versionadas
         run: |
