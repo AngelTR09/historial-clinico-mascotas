@@ -48,6 +48,11 @@ locals {
 
   arns_roles_despliegue = sort([for e in local.entornos : "arn:aws:iam::${local.cuenta}:role/${e.rol}"])
   arn_limite_permisos   = "arn:aws:iam::${local.cuenta}:policy/${var.nombre_proyecto}-limite-permisos"
+
+  # Buckets que administra el Terraform del entorno. `logs-datos` recibe los logs de acceso de los otros dos y del ALB;
+  # `logs-borde`, el registro de CloudFront. El de logs del estado (`logs-tfstate`) es del bootstrap y queda fuera, como
+  # el de estado.
+  buckets_del_proyecto = ["web", "evidencias", "logs-datos", "logs-borde"]
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -295,13 +300,13 @@ resource "aws_iam_policy" "despliegue" {
         Sid      = "BucketsDelProyecto"
         Effect   = "Allow"
         Action   = "s3:*"
-        Resource = [for b in ["web", "evidencias"] : "arn:aws:s3:::${each.value.prefijo}-${b}-*"]
+        Resource = [for b in local.buckets_del_proyecto : "arn:aws:s3:::${each.value.prefijo}-${b}-*"]
       },
       {
         Sid      = "ObjetosDeLosBucketsDelProyecto"
         Effect   = "Allow"
         Action   = "s3:*"
-        Resource = [for b in ["web", "evidencias"] : "arn:aws:s3:::${each.value.prefijo}-${b}-*/*"]
+        Resource = [for b in local.buckets_del_proyecto : "arn:aws:s3:::${each.value.prefijo}-${b}-*/*"]
       },
       # Los permisos de los servicios regionales se limitan a la región
       {

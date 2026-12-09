@@ -36,10 +36,7 @@ resource "aws_kms_alias" "estado" {
   target_key_id = aws_kms_key.estado.key_id
 }
 
-# aws-s3-enable-bucket-logging: Sin bucket de logs de acceso: costo y mantenimiento sin RNF que lo exija; el bucket es versionado, cifrado y con prevent_destroy.
-#tfsec:ignore:aws-s3-enable-bucket-logging
 resource "aws_s3_bucket" "estado" {
-  #checkov:skip=CKV_AWS_18:Sin bucket de logs de acceso: costo y mantenimiento sin RNF que lo exija; el bucket es versionado, cifrado y con prevent_destroy (CloudTrail queda fuera del PMV)
   #checkov:skip=CKV_AWS_144:Sin replicación entre regiones: el estado se reconstruye con terraform import y el versionado cubre el borrado accidental
   bucket = local.nombre_bucket
 
@@ -48,6 +45,13 @@ resource "aws_s3_bucket" "estado" {
   }
 
   tags = var.etiquetas_comunes
+}
+
+# El estado guarda los atributos de todos los recursos, contraseñas incluidas: cada lectura del bucket queda registrada.
+resource "aws_s3_bucket_logging" "estado" {
+  bucket        = aws_s3_bucket.estado.id
+  target_bucket = var.id_bucket_logs
+  target_prefix = "tfstate/"
 }
 
 resource "aws_s3_bucket_versioning" "estado" {

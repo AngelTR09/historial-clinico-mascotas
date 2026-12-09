@@ -1,8 +1,10 @@
 mock_provider "aws" {}
 
 variables {
-  dns_alb                  = "hcm-alb-123.us-east-1.elb.amazonaws.com"
-  nombre_bucket_evidencias = "hcm-evidencias-123456789012"
+  id_bucket_logs                 = "hcm-logs-datos-123456789012"
+  dominio_bucket_logs_cloudfront = "hcm-logs-borde-123456789012.s3.amazonaws.com"
+  dns_alb                        = "hcm-alb-123.us-east-1.elb.amazonaws.com"
+  nombre_bucket_evidencias       = "hcm-evidencias-123456789012"
 }
 
 run "https_obligatorio_api_sin_cache_y_ficha_con_cache_corta" {
@@ -99,4 +101,18 @@ run "rechaza_un_dominio_sin_certificado" {
   }
 
   expect_failures = [var.dominio]
+}
+
+run "la_web_y_cloudfront_registran_sus_accesos" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket_logging.web.target_bucket == "hcm-logs-datos-123456789012" && aws_s3_bucket_logging.web.target_prefix == "web/"
+    error_message = "El bucket de la web debe registrar sus accesos en el bucket de logs, bajo el prefijo web/."
+  }
+
+  assert {
+    condition     = one(aws_cloudfront_distribution.principal.logging_config).bucket == "hcm-logs-borde-123456789012.s3.amazonaws.com" && !one(aws_cloudfront_distribution.principal.logging_config).include_cookies
+    error_message = "CloudFront debe registrar sus solicitudes en el bucket de logs del borde, sin cookies."
+  }
 }

@@ -60,3 +60,8 @@ variable "forzar_borrado" {
   description = "Permite que terraform destroy borre el bucket de evidencias (con sus versiones) aunque tenga contenido. Solo true en dev (sin él el destroy falla); en prod siempre false y una política OPA lo impide."
   default     = false
 }
+
+variable "id_bucket_logs" {
+  type        = string
+  description = "Bucket que recibe los logs de acceso de S3 (módulo logs-acceso). Obligatorio: sin él no queda evidencia de quién leyó o borró objetos con credenciales de AWS (CKV_AWS_18)."
+}

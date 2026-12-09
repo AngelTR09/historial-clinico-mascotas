@@ -266,7 +266,6 @@ resource "aws_ecs_task_definition" "api" {
 #tfsec:ignore:aws-elb-alb-not-public
 resource "aws_lb" "api" {
   #checkov:skip=CKV_AWS_150:deletion_protection lo controla proteccion_alb: true en prod, false en dev para poder hacer destroy
-  #checkov:skip=CKV_AWS_91:Sin logs de acceso del ALB: CloudFront ya los registra y el volumen en S3 no tiene RNF que lo pida
   #checkov:skip=CKV2_AWS_20:No hay redireccion de HTTP a HTTPS: con https=true solo existe el listener 443; con false (sin dominio, docs/adr/0002) no hay certificado posible
   #checkov:skip=CKV2_AWS_28:El WAF va en CloudFront (modulo waf) y el grupo de seguridad del ALB solo admite la lista de prefijos de CloudFront
   name                       = "${var.nombre_proyecto}-alb"
@@ -276,6 +275,15 @@ resource "aws_lb" "api" {
   security_groups            = [var.id_sg_alb]
   drop_invalid_header_fields = true
   enable_deletion_protection = var.proteccion_alb
+
+  # Logs de acceso (CKV_AWS_91): una línea por solicitud con la IP de origen, la ruta, el código que
+  # respondió el ALB y el que respondió la tarea, y cuánto tardó cada tramo. Es lo que queda cuando la
+  # solicitud no llega a la API (un 502 o un 504 del balanceador) y por eso no aparece en sus logs.
+  access_logs {
+    bucket  = var.id_bucket_logs
+    prefix  = "alb"
+    enabled = true
+  }
 
   tags = var.etiquetas_comunes
 }
