@@ -11,7 +11,15 @@ import { build } from "esbuild";
 // paquetes vacíos de los workflows; scripts/despliegue/tests/run.sh comprueba que coincidan.
 const FUNCIONES = ["proyector", "normalizador", "recordatorios", "notificador", "ocr", "carga-masiva"];
 const raizApi = path.resolve(import.meta.dirname, "..");
-const salida = path.resolve(process.argv[2] ?? path.join(raizApi, "../../workers/dist"));
+const raizRepositorio = path.resolve(raizApi, "../..");
+const salida = path.resolve(process.argv[2] ?? path.join(raizRepositorio, "workers/dist"));
+
+// La carpeta de salida se borra antes de empaquetar: nunca puede ser el repositorio entero ni quedar fuera de él.
+const relativaARaiz = path.relative(raizRepositorio, salida);
+if (relativaARaiz === "" || relativaARaiz.startsWith("..") || path.isAbsolute(relativaARaiz)) {
+    console.error(`La carpeta de salida debe estar dentro del repositorio (y no ser su raíz): ${salida}`);
+    process.exit(1);
+}
 
 // Algunas dependencias CommonJS usan `require` dinámico, que un bundle ESM no trae de serie.
 const BANNER_REQUIRE = "import { createRequire as __crearRequire } from 'node:module'; const require = __crearRequire(import.meta.url);";

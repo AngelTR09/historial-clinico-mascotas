@@ -20,7 +20,7 @@ const TAMANOS = {
  * además de `<button>`. `bloque`: true = ancho completo; "movil" = ancho completo
  * bajo 640px (el envío de formularios) y ancho automático desde ahí.
  */
-export function claseBoton({ variante = "primaria", tamano = "md", bloque = false, extra = "" } = {}) {
+export function claseBoton({ variante = "primaria", tamano = "md", bloque, extra = "" } = {}) {
     const ancho = bloque === "movil" ? "w-full sm:w-auto" : bloque ? "w-full" : "";
     return [BASE, VARIANTES[variante], TAMANOS[tamano], ancho, extra].filter(Boolean).join(" ");
 }

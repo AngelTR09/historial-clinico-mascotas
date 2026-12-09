@@ -18,15 +18,37 @@ export function textoOpcional(esquema) {
 }
 
 const PATRON_CORREO = /[^\s@]+@[^\s@]+/;
-// 7 o más dígitos aunque estén separados por espacios, guiones, puntos o paréntesis ("999 888 777").
-const PATRON_SECUENCIA_TELEFONICA = /\d(?:[\s.\-()]*\d){6,}/;
+const SEPARADORES_TELEFONICOS = new Set([".", "-", "(", ")"]);
+const DIGITOS_DE_UN_TELEFONO = 7;
+
+/**
+ * 7 o más dígitos aunque estén separados por espacios, guiones, puntos o paréntesis ("999 888 777").
+ * Recorre el texto una sola vez: la expresión regular equivalente (/\d(?:[\s.\-()]*\d){6,}/) tiene
+ * backtracking cuadrático con textos largos de separadores.
+ */
+function tieneSecuenciaTelefonica(texto) {
+    let digitos = 0;
+    for (const caracter of texto) {
+        if (caracter >= "0" && caracter <= "9") {
+            digitos++;
+            if (digitos >= DIGITOS_DE_UN_TELEFONO) {
+                return true;
+            }
+        }
+        else if (!SEPARADORES_TELEFONICOS.has(caracter) && !/\s/.test(caracter)) {
+            digitos = 0;
+        }
+    }
+    return false;
+}
+
 /**
  * RN 5: el canal público no expone datos personales. Los textos libres que
  * el dueño escribe para la ficha pública no pueden traer un correo ni algo
  * que parezca un teléfono (7 o más dígitos).
  */
 export function textoSinDatosPersonales(texto) {
-    return !PATRON_CORREO.test(texto) && !PATRON_SECUENCIA_TELEFONICA.test(texto);
+    return !PATRON_CORREO.test(texto) && !tieneSecuenciaTelefonica(texto);
 }
 export const MENSAJE_TEXTO_CON_DATOS_PERSONALES = "No pongas teléfono ni correo: el contacto se hace por el formulario de la ficha";
 /**
