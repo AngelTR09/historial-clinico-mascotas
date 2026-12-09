@@ -308,6 +308,14 @@ resource "aws_iam_policy" "despliegue" {
         Action   = "s3:*"
         Resource = [for b in local.buckets_del_proyecto : "arn:aws:s3:::${each.value.prefijo}-${b}-*/*"]
       },
+      # El módulo logs-acceso lee el identificador canónico de la cuenta (aws_canonical_user_id) para la ACL del bucket de
+      # CloudFront, y eso usa ListAllMyBuckets. La acción no admite un recurso concreto: solo lista los nombres de los buckets.
+      {
+        Sid      = "LeerElIdCanonicoDeLaCuenta"
+        Effect   = "Allow"
+        Action   = "s3:ListAllMyBuckets"
+        Resource = "*" # NOSONAR ListAllMyBuckets no admite restringir por recurso; solo lista nombres de buckets
+      },
       # Los permisos de los servicios regionales se limitan a la región
       {
         Sid    = "ServiciosRegionalesDelStack"
