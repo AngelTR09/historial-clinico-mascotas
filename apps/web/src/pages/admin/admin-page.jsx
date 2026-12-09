@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Ban, Check, ShieldCheck, Undo2, X } from "lucide-react";
+import { ArrowLeft, Ban, Check, ShieldCheck, ShieldOff, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ErrorApi } from "../../api/client";
@@ -89,42 +89,55 @@ function SeccionVeterinarios() {
     </section>);
 }
 
-function FilaDueno({ dueno, ocupado, alCambiar }) {
+function FilaDueno({ dueno, esGeneral, ocupado, alSuspender, alCambiarCargo }) {
     const nombre = `${dueno.nombres} ${dueno.apellidos}`;
     const suspendido = dueno.suspendidoEn !== null;
+    // El general no se toca. A otro administrador solo lo gestiona el general; a un dueño común, cualquier administrador.
+    const puedeSuspender = !dueno.esAdministradorGeneral && (!dueno.esAdministrador || esGeneral);
+    const puedeCambiarCargo = esGeneral && !dueno.esAdministradorGeneral && (dueno.esAdministrador || !suspendido);
     return (<li className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
           <span className="break-words">{nombre}</span>
-          {dueno.esAdministrador && <Insignia clase="border-pine bg-pine-tint text-pine-ink">Administrador</Insignia>}
+          {dueno.esAdministradorGeneral && <Insignia clase="border-gold bg-gold-tint text-gold-ink">Administrador general</Insignia>}
+          {dueno.esAdministrador && !dueno.esAdministradorGeneral && <Insignia clase="border-pine bg-pine-tint text-pine-ink">Administrador</Insignia>}
           {suspendido && <Insignia clase="border-clay bg-clay-tint text-clay-ink">Suspendido</Insignia>}
         </p>
         <p className="mt-1 break-words text-sm text-ink-soft">{dueno.correo} · {dueno.mascotas} {dueno.mascotas === 1 ? "mascota" : "mascotas"}</p>
       </div>
-      {!dueno.esAdministrador && (suspendido
-        ? (<button type="button" disabled={ocupado} aria-label={`Reactivar a ${nombre}`} onClick={() => alCambiar(dueno.id, false)} className={claseBoton({ variante: "secundaria", tamano: "sm" })}>
-            <Undo2 className="h-4 w-4" aria-hidden="true"/> Reactivar
-          </button>)
-        : (<button type="button" disabled={ocupado} aria-label={`Suspender a ${nombre}`} onClick={() => window.confirm(`¿Suspender la cuenta de ${nombre}? No podrá usar la aplicación hasta que la reactives.`) && alCambiar(dueno.id, true)} className={claseBoton({ variante: "peligro", tamano: "sm" })}>
-            <Ban className="h-4 w-4" aria-hidden="true"/> Suspender
-          </button>))}
+      <div className="flex flex-wrap gap-2">
+        {puedeCambiarCargo && (dueno.esAdministrador
+          ? (<button type="button" disabled={ocupado} aria-label={`Quitar el cargo de administrador a ${nombre}`} onClick={() => window.confirm(`¿Quitar el cargo de administrador a ${nombre}?`) && alCambiarCargo(dueno.id, false)} className={claseBoton({ variante: "secundaria", tamano: "sm" })}>
+              <ShieldOff className="h-4 w-4" aria-hidden="true"/> Quitar administrador
+            </button>)
+          : (<button type="button" disabled={ocupado} aria-label={`Nombrar administrador a ${nombre}`} onClick={() => window.confirm(`¿Nombrar administrador a ${nombre}? Podrá aprobar veterinarios y suspender dueños.`) && alCambiarCargo(dueno.id, true)} className={claseBoton({ variante: "secundaria", tamano: "sm" })}>
+              <ShieldCheck className="h-4 w-4" aria-hidden="true"/> Nombrar administrador
+            </button>))}
+        {puedeSuspender && (suspendido
+          ? (<button type="button" disabled={ocupado} aria-label={`Reactivar a ${nombre}`} onClick={() => alSuspender(dueno.id, false)} className={claseBoton({ variante: "secundaria", tamano: "sm" })}>
+              <Undo2 className="h-4 w-4" aria-hidden="true"/> Reactivar
+            </button>)
+          : (<button type="button" disabled={ocupado} aria-label={`Suspender a ${nombre}`} onClick={() => window.confirm(`¿Suspender la cuenta de ${nombre}? No podrá usar la aplicación hasta que la reactives.`) && alSuspender(dueno.id, true)} className={claseBoton({ variante: "peligro", tamano: "sm" })}>
+              <Ban className="h-4 w-4" aria-hidden="true"/> Suspender
+            </button>))}
+      </div>
     </li>);
 }
 
-function SeccionDuenos() {
+function SeccionDuenos({ esGeneral }) {
     const queryClient = useQueryClient();
     const consulta = useQuery({ queryKey: ["admin", "duenos"], queryFn: () => api.get("/admin/duenos") });
-    const cambiar = useMutation({
-        mutationFn: ({ id, suspendido }) => api.post(`/admin/duenos/${id}/suspension`, { suspendido }),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "duenos"] }),
-    });
+    const alTerminar = () => queryClient.invalidateQueries({ queryKey: ["admin", "duenos"] });
+    const suspender = useMutation({ mutationFn: ({ id, suspendido }) => api.post(`/admin/duenos/${id}/suspension`, { suspendido }), onSuccess: alTerminar });
+    const cambiarCargo = useMutation({ mutationFn: ({ id, administrador }) => api.post(`/admin/duenos/${id}/administrador`, { administrador }), onSuccess: alTerminar });
+    const error = suspender.error ?? cambiarCargo.error;
     return (<section aria-labelledby="titulo-duenos">
       <h2 id="titulo-duenos" className="mb-4 font-display text-2xl font-semibold text-ink">Dueños</h2>
-      {cambiar.isError && <Aviso variante="peligro" className="mb-4"><p>{cambiar.error.message}</p></Aviso>}
+      {error && <Aviso variante="peligro" className="mb-4"><p>{error.message}</p></Aviso>}
       {consulta.isLoading && <EsqueletoLista />}
       {consulta.isError && <AvisoError mensaje="No se pudo cargar la lista de dueños." alReintentar={() => consulta.refetch()}/>}
       <ul className="space-y-3">
-        {consulta.data?.map((dueno) => (<FilaDueno key={dueno.id} dueno={dueno} ocupado={cambiar.isPending} alCambiar={(id, suspendido) => cambiar.mutate({ id, suspendido })}/>))}
+        {consulta.data?.map((dueno) => (<FilaDueno key={dueno.id} dueno={dueno} esGeneral={esGeneral} ocupado={suspender.isPending || cambiarCargo.isPending} alSuspender={(id, suspendido) => suspender.mutate({ id, suspendido })} alCambiarCargo={(id, administrador) => cambiarCargo.mutate({ id, administrador })}/>))}
       </ul>
     </section>);
 }
@@ -138,13 +151,14 @@ export function PaginaAdministracion() {
     const [pestana, setPestana] = useState("veterinarios");
     const acceso = useQuery({ queryKey: ["admin", "yo"], queryFn: () => api.get("/admin/yo"), retry: false });
     const sinPermiso = acceso.error instanceof ErrorApi && acceso.error.status === 403;
+    const esGeneral = acceso.data?.general === true;
     return (<div className="min-h-screen bg-canvas">
       <EncabezadoPagina mostrarCerrarSesion/>
       <main id="contenido" className="mx-auto max-w-page px-4 py-6 sm:px-6 sm:py-8">
         <Link to="/dashboard" className="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-ink-soft hover:text-ink">
           <ArrowLeft className="h-4 w-4" aria-hidden="true"/> Mis mascotas
         </Link>
-        <EncabezadoSeccion sobretitulo="Administración" titulo="Panel de administración" descripcion="Aprueba veterinarios y suspende cuentas."/>
+        <EncabezadoSeccion sobretitulo="Administración" titulo="Panel de administración" descripcion={esGeneral ? "Eres el administrador general: además de aprobar veterinarios y suspender dueños, administras a los demás administradores." : "Aprueba veterinarios y suspende cuentas."}/>
         {acceso.isLoading && <EsqueletoLista />}
         {sinPermiso && <Aviso variante="peligro" titulo="Sin acceso"><p>Esta sección es solo para administradores.</p></Aviso>}
         {acceso.isError && !sinPermiso && <AvisoError alReintentar={() => acceso.refetch()}/>}
@@ -154,7 +168,7 @@ export function PaginaAdministracion() {
                 {p.etiqueta}
               </button>))}
           </div>
-          {pestana === "veterinarios" ? <SeccionVeterinarios /> : <SeccionDuenos />}
+          {pestana === "veterinarios" ? <SeccionVeterinarios /> : <SeccionDuenos esGeneral={esGeneral} />}
         </>)}
       </main>
     </div>);

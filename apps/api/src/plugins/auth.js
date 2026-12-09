@@ -44,11 +44,12 @@ export function fabricaExigirDueno(ports) {
         catch (error) {
             throw errorDeSesion(error);
         }
-        const [cuenta] = await db.select({ suspendidoEn: duenos.suspendidoEn, esAdministrador: duenos.esAdministrador }).from(duenos).where(eq(duenos.id, request.idDueno)).limit(1);
+        const [cuenta] = await db.select({ suspendidoEn: duenos.suspendidoEn, esAdministrador: duenos.esAdministrador, esAdministradorGeneral: duenos.esAdministradorGeneral }).from(duenos).where(eq(duenos.id, request.idDueno)).limit(1);
         if (cuenta?.suspendidoEn) {
             throw new ErrorProhibido("Tu cuenta está suspendida. Comunícate con el administrador.");
         }
         request.esAdministrador = cuenta?.esAdministrador === true;
+        request.esAdministradorGeneral = cuenta?.esAdministradorGeneral === true;
     };
 }
 /** Como `exigirDueno`, pero además la cuenta tiene que ser de administrador. */
@@ -58,6 +59,16 @@ export function fabricaExigirAdministrador(ports) {
         await exigirDueno(request, reply);
         if (!request.esAdministrador) {
             throw new ErrorProhibido("Solo un administrador puede hacer esto");
+        }
+    };
+}
+/** Solo el administrador general: lo que afecta a los demás administradores. */
+export function fabricaExigirAdministradorGeneral(ports) {
+    const exigirAdministrador = fabricaExigirAdministrador(ports);
+    return async function exigirAdministradorGeneral(request, reply) {
+        await exigirAdministrador(request, reply);
+        if (!request.esAdministradorGeneral) {
+            throw new ErrorProhibido("Solo el administrador general puede hacer esto");
         }
     };
 }

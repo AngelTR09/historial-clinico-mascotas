@@ -113,6 +113,13 @@
       "when": 1796791570309,
       "tag": "0015_administracion",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796793541969,
+      "tag": "0016_administrador_general",
+      "breakpoints": true
     }
   ]
 }
