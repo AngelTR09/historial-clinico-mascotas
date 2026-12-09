@@ -33,7 +33,7 @@ resource "aws_db_parameter_group" "postgres" {
 
 # aws-rds-enable-performance-insights: Las métricas de CloudWatch alcanzan para los RNF y la clase micro no aprovecha Performance Insights.
 # aws-rds-enable-deletion-protection: Se controla con proteccion_contra_borrado: true en prod y false en dev, para poder hacer destroy fuera de las sesiones de laboratorio.
-# aws-rds-specify-backup-retention: El plan gratuito de AWS limita los respaldos a 1 día (FreeTierRestrictionError). Solo se usa en dev; una política OPA exige al menos 7 días en prod.
+# aws-rds-specify-backup-retention: El plan gratuito de AWS limita los respaldos a 1 día (FreeTierRestrictionError). Se usa en dev, qa y prod mientras la cuenta siga en el plan gratuito; con un plan de pago, subirlo a 7 días.
 #tfsec:ignore:aws-rds-enable-performance-insights
 #tfsec:ignore:aws-rds-specify-backup-retention
 resource "aws_db_instance" "principal" {

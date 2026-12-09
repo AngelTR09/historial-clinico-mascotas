@@ -59,12 +59,13 @@ deny contains msg if {
 	msg := sprintf("%s tiene %s = true en prod: el borrado con contenido solo se permite en dev", [rc.address, atributo])
 }
 
-# En prod la base conserva al menos 7 días de respaldo: 1 día solo se admite en dev, por el límite del plan gratuito.
+# En prod la base tiene los respaldos automáticos activos (al menos 1 día): el plan gratuito de AWS rechaza más de 1 día
+# (FreeTierRestrictionError). Con un plan de pago hay que subirlo a 7 en infra/envs/prod/main.tf y volver a exigirlo aquí.
 deny contains msg if {
 	some rc in input.resource_changes
 	crea(rc)
 	rc.type == "aws_db_instance"
 	rc.change.after.tags_all.Env == "prod"
-	rc.change.after.backup_retention_period < 7
-	msg := sprintf("%s tiene %v día(s) de respaldo en prod: se exigen al menos 7", [rc.address, rc.change.after.backup_retention_period])
+	rc.change.after.backup_retention_period < 1
+	msg := sprintf("%s tiene %v día(s) de respaldo en prod: se exige al menos 1", [rc.address, rc.change.after.backup_retention_period])
 }
