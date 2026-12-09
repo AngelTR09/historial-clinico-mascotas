@@ -17,13 +17,13 @@ variable "correos_alerta" {
 variable "multi_az" {
   type        = bool
   description = "Réplica de RDS en otra zona. Encender solo en exposición y pruebas (RNF 05 y 11): duplica el costo de la base."
-  default     = false
+  default     = true
 }
 
 variable "tareas_minimas" {
   type        = number
   description = "Mínimo de tareas de la API. 2 (una por zona) en exposición y pruebas (RNF 08); 1 el resto del tiempo."
-  default     = 1
+  default     = 2
 }
 
 variable "etiqueta_imagen" {
@@ -102,7 +102,7 @@ variable "id_zona_dns" {
 variable "habilitar_waf" {
   type        = bool
   description = "Crea el Web ACL en us-east-1 y lo asocia a CloudFront. Cobra por mes y por regla: habilitar con el costo aprobado (docs/adr/0002-waf-dominio-y-tls.md)."
-  default     = false
+  default     = true
 }
 
 variable "autenticacion" {
@@ -125,7 +125,7 @@ variable "endpoint_cognito" {
 variable "carga_masiva_habilitada" {
   type        = bool
   description = "Carga masiva de albergues (segundo incremento, en gris en el PMV): crea su Lambda y la API acepta POST /pets/bulk. Apagada, la ruta responde 503."
-  default     = false
+  default     = true
 }
 
 variable "ocr_habilitado" {
@@ -137,7 +137,7 @@ variable "ocr_habilitado" {
 variable "trazado_xray" {
   type        = bool
   description = "Trazado de X-Ray en las Lambdas (la API de ECS usa trazado_api). El alcance del PMV lo deja fuera (docs/adr/0004-cloudtrail-y-xray.md)."
-  default     = false
+  default     = true
 }
 
 variable "trazado_api" {
@@ -161,7 +161,7 @@ variable "muestreo_trazas" {
 variable "leer_parametros_ssm" {
   type        = bool
   description = "La tarea de la API recibe su configuración no secreta (OCR_ENABLED) desde Parameter Store; con la API privada crea además el endpoint de Systems Manager (docs/coherencia-diagrama.md)."
-  default     = false
+  default     = true
 }
 
 variable "nombre_limite_permisos" {
