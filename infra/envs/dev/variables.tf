@@ -62,7 +62,7 @@ variable "ids_cuentas_permitidas" {
 variable "correo_api" {
   type        = string
   description = "Cómo envía correo la API: \"directo\" (llama a SES) o \"cola\" (lo encola y lo envía la Lambda notificador). Con la API en subred privada sin endpoint de SES hace falta \"cola\"."
-  default     = "directo"
+  default     = "cola"
 
   validation {
     condition     = contains(["directo", "cola"], var.correo_api)
@@ -108,7 +108,7 @@ variable "habilitar_waf" {
 variable "autenticacion" {
   type        = string
   description = "\"local\" (JWT firmado por la API) o \"cognito\". Con \"cognito\" la web inicia sesión contra el user pool y cada persona necesita registrarse allí; probar antes la conexión de la API privada con Cognito (docs/adr/0003-autenticacion-con-cognito.md)."
-  default     = "local"
+  default     = "cognito"
 
   validation {
     condition     = contains(["local", "cognito"], var.autenticacion)
