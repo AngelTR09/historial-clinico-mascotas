@@ -47,6 +47,13 @@ describe("POST /health-events", () => {
         expect(respuesta.statusCode).toBe(400);
     });
 
+    it("acepta un recordatorio hasta un mes adelante y rechaza uno más lejano", async () => {
+        const { idDueno, idMascota } = await crearDuenoYMascotaAislados(rastreador);
+        const dentroDe = (dias) => new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
+        expect((await crearEvento(idDueno, carga(idMascota, { fechaEvento: dentroDe(20) }))).statusCode).toBe(201);
+        expect((await crearEvento(idDueno, carga(idMascota, { fechaEvento: dentroDe(40) }))).statusCode).toBe(400);
+    });
+
     it("RN 6: reenviar la misma clave devuelve el mismo evento y no lo duplica", async () => {
         const { idDueno, idMascota } = await crearDuenoYMascotaAislados(rastreador);
         const datos = carga(idMascota);

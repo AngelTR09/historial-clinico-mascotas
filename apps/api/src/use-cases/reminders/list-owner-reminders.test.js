@@ -47,4 +47,23 @@ describe("listarRecordatoriosDueno", () => {
         const recordatorios = await listarRecordatoriosDueno(idDueno);
         expect(recordatorios).toEqual([expect.objectContaining({ idMascota, vacuna: "Desparasitación", tipo: "desparasitacion" })]);
     });
+
+    it("un evento fechado a futuro aparece como recordatorio y no tapa la desparasitación pendiente", async () => {
+        const { idDueno, idMascota } = await crearDuenoYMascotaAislados(rastreador, "perro");
+        await crearEventoSaludAislado(rastreador, { idMascota, idDueno, tipo: "desparasitacion", fechaEvento: fechaHaceNDias(100) });
+        const enTresSemanas = fechaHaceNDias(-21);
+        await crearEventoSaludAislado(rastreador, { idMascota, idDueno, tipo: "desparasitacion", textoOriginal: "Pastilla", fechaEvento: enTresSemanas });
+        const recordatorios = await listarRecordatoriosDueno(idDueno);
+        expect(recordatorios).toHaveLength(2);
+        expect(recordatorios).toContainEqual(expect.objectContaining({ tipo: "desparasitacion" }));
+        expect(recordatorios).toContainEqual(expect.objectContaining({ tipo: "programado", vacuna: "Desparasitación: Pastilla", vencimiento: enTresSemanas }));
+    });
+
+    it("el recordatorio desaparece al registrar lo que se hizo, o pasada una semana de su fecha", async () => {
+        const { idDueno, idMascota } = await crearDuenoYMascotaAislados(rastreador, "perro");
+        const idRecordatorio = await crearEventoSaludAislado(rastreador, { idMascota, idDueno, fechaEvento: fechaHaceNDias(-10) });
+        await crearEventoSaludAislado(rastreador, { idMascota, idDueno, corrigeEventoId: idRecordatorio });
+        await crearEventoSaludAislado(rastreador, { idMascota, idDueno, fechaEvento: fechaHaceNDias(20), creadoEn: new Date(Date.now() - 40 * 86_400_000) });
+        expect(await listarRecordatoriosDueno(idDueno)).toEqual([]);
+    });
 });

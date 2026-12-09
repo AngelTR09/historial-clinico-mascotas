@@ -19,6 +19,12 @@ const PLANTILLAS = {
     // que existiera `etapa` se redactan como aviso previo.
     recordatorio_vencimiento_vacuna: ({ nombreMascota, vacuna, vencimiento, tipo, etapa }) => {
         const vencido = etapa === "vencido";
+        if (tipo === "programado") {
+            return {
+                asunto: `${vencido ? "Llegó la fecha" : "Recordatorio programado"}: ${nombreMascota}`,
+                cuerpo: `${nombreMascota} tiene programado para el ${vencimiento}: ${vacuna}.\n\nCuando lo atiendas, regístralo con "Corregir" sobre este recordatorio.`,
+            };
+        }
         if (tipo === "desparasitacion") {
             return {
                 asunto: `Desparasitación ${vencido ? "vencida" : "por vencer"}: ${nombreMascota}`,

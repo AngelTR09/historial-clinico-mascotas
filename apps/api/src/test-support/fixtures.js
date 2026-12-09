@@ -1,3 +1,4 @@
+import { fechaEnLima } from "@hcm/shared";
 import { randomBytes, randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { encryptSecret, hmacWithPepper } from "../crypto/symmetric.js";
@@ -116,7 +117,8 @@ export async function crearEventoSaludAislado(rastreador, params) {
         .values({
         idMascota: params.idMascota,
         tipo: params.tipo ?? "chequeo",
-        fechaEvento: params.fechaEvento ?? new Date().toISOString().slice(0, 10),
+        fechaEvento: params.fechaEvento ?? fechaEnLima(),
+        creadoEn: params.creadoEn,
         textoOriginal: params.textoOriginal ?? "Evento de prueba",
         vacunaCanonicaId: params.vacunaCanonicaId ?? null,
         corrigeEventoId: params.corrigeEventoId ?? null,

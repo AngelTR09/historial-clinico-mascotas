@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MESES_MAXIMOS_RECORDATORIO_PROGRAMADO } from "../constants.js";
 
 /**
  * Reglas de entrada por tipo de dato: cada campo se valida según lo que significa (un DNI son
@@ -124,6 +125,30 @@ export function esquemaFechaPasada(aniosAtras, etiqueta) {
         .string()
         .date("Escribe una fecha válida")
         .refine((valor) => new Date(`${valor}T00:00:00Z`).getTime() <= Date.now() + DIA_EN_MS, `${etiqueta} no puede ser futura`)
+        .refine((valor) => new Date(`${valor}T00:00:00Z`).getTime() >= Date.now() - aniosAtras * 366 * DIA_EN_MS, `${etiqueta} no puede ser de hace más de ${aniosAtras} años`);
+}
+
+/** Fecha (AAAA-MM-DD) que es en Perú en un instante dado. */
+export function fechaEnLima(instante = new Date()) {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(instante);
+}
+
+/** Suma meses a una fecha AAAA-MM-DD. Si el día no existe en el mes destino, queda el último (31 ene + 1 = 28 feb). */
+export function sumarMesesIso(fechaIso, meses) {
+    const [anio, mes, dia] = fechaIso.split("-").map(Number);
+    const ultimoDia = new Date(Date.UTC(anio, mes + meses, 0)).getUTCDate();
+    return new Date(Date.UTC(anio, mes - 1 + meses, Math.min(dia, ultimoDia))).toISOString().slice(0, 10);
+}
+
+/**
+ * Fecha de un evento que registra el dueño: pasada (hasta `aniosAtras` años) o futura hasta
+ * `MESES_MAXIMOS_RECORDATORIO_PROGRAMADO`, y entonces queda como recordatorio.
+ */
+export function esquemaFechaEvento(aniosAtras, etiqueta) {
+    return z
+        .string()
+        .date("Escribe una fecha válida")
+        .refine((valor) => valor <= sumarMesesIso(new Date().toISOString().slice(0, 10), MESES_MAXIMOS_RECORDATORIO_PROGRAMADO), `${etiqueta} puede ser como máximo un mes después de hoy`)
         .refine((valor) => new Date(`${valor}T00:00:00Z`).getTime() >= Date.now() - aniosAtras * 366 * DIA_EN_MS, `${etiqueta} no puede ser de hace más de ${aniosAtras} años`);
 }
 

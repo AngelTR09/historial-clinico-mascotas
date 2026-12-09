@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { esquemaCreacionEventoSalud } from "@hcm/shared";
+import { esEventoProgramado, esquemaCreacionEventoSalud } from "@hcm/shared";
 import { ArrowLeft, Bug, CloudUpload, History, Paperclip, Pencil, Stethoscope, Syringe, Pill as TreatmentIcon, X } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -24,7 +24,8 @@ import { Panel, PanelCabecera, PanelCuerpo } from "../../components/ui/panel";
 import { descargarSvgPlacaQr, generarSvgPlacaQr } from "../../lib/qr-placa";
 import { entrada } from "../../lib/entrada";
 import { Entrada } from "../../components/ui/campo";
-import { HACE_30_ANIOS, HOY } from "../../lib/fechas";
+import { HACE_30_ANIOS, MAXIMO_EVENTO } from "../../lib/fechas";
+import { InsigniaProgramado } from "../../components/ui/scheduled-badge";
 const ICONO_EVENTO = {
     vacuna: Syringe,
     chequeo: Stethoscope,
@@ -213,7 +214,7 @@ export function PaginaDetalleMascota() {
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
                         <span>{evento.fechaEvento}</span>
-                        <InsigniaConfianza nivel={evento.nivelConfianza}/>
+                        {esEventoProgramado(evento) ? <InsigniaProgramado /> : <InsigniaConfianza nivel={evento.nivelConfianza}/>}
                       </div>
                       {corrigeOriginal && (<p className="mt-1 flex items-center gap-1 text-xs text-ink-faint">
                           <History className="h-3.5 w-3.5"/>
@@ -289,8 +290,9 @@ export function PaginaDetalleMascota() {
             </div>
             <div>
               <label className="mb-2 block text-sm font-medium text-ink">Fecha</label>
-              <input type="date" max={HOY} min={HACE_30_ANIOS} className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("fechaEvento", { onChange: () => trigger("fechaEvento") })}/>
+              <input type="date" aria-describedby="ayuda-fecha-evento" max={MAXIMO_EVENTO} min={HACE_30_ANIOS} className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("fechaEvento", { onChange: () => trigger("fechaEvento") })}/>
               {errors.fechaEvento && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.fechaEvento.message}</p>}
+              <p id="ayuda-fecha-evento" className="mt-2 text-xs text-ink-faint">Con una fecha futura (hasta un mes) queda como recordatorio.</p>
             </div>
             <div className="sm:col-span-2">
               <label className="mb-2 block text-sm font-medium text-ink">Descripción</label>
@@ -315,7 +317,7 @@ export function PaginaDetalleMascota() {
             {mascota && (<Panel>
                 <PanelCabecera titulo="Placa QR"/>
                 <PanelCuerpo>
-                  <EtiquetaIdentidad vertical codigoPublico={mascota.codigoPublico} nombre={mascota.nombre} urlImagenQr={`data:image/svg+xml;utf8,${encodeURIComponent(generarSvgPlacaQr(`${window.location.origin}/p/${mascota.tokenQr}`))}`} alDescargar={() => descargarSvgPlacaQr(`${window.location.origin}/p/${mascota.tokenQr}`, `placa-qr-${mascota.nombre}`)}/>
+                  <EtiquetaIdentidad vertical grande codigoPublico={mascota.codigoPublico} nombre={mascota.nombre} urlImagenQr={`data:image/svg+xml;utf8,${encodeURIComponent(generarSvgPlacaQr(`${window.location.origin}/p/${mascota.tokenQr}`))}`} alDescargar={() => descargarSvgPlacaQr(`${window.location.origin}/p/${mascota.tokenQr}`, `placa-qr-${mascota.nombre}`)}/>
                 </PanelCuerpo>
               </Panel>)}
             {mascota && <FormularioDatosPublicosMascota key={mascota.id} mascota={mascota}/>}
