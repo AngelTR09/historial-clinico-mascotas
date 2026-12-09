@@ -17,7 +17,8 @@ export function textoOpcional(esquema) {
     return z.preprocess((valor) => (typeof valor === "string" && valor.trim() === "" ? undefined : valor), esquema);
 }
 
-const PATRON_CORREO = /[^\s@]+@[^\s@]+/;
+// Basta un @ con un carácter válido a cada lado: es lo mismo que /[^\s@]+@[^\s@]+/ pero sin backtracking cuadrático.
+const PATRON_CORREO = /[^\s@]@[^\s@]/;
 const SEPARADORES_TELEFONICOS = new Set([".", "-", "(", ")"]);
 const DIGITOS_DE_UN_TELEFONO = 7;
 
