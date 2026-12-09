@@ -85,7 +85,7 @@ locals {
 
 # aws-s3-enable-bucket-logging: Es el bucket destino de los logs: registrarse a sí mismo crea un ciclo infinito de entregas.
 #tfsec:ignore:aws-s3-enable-bucket-logging
-resource "aws_s3_bucket" "logs" {
+resource "aws_s3_bucket" "logs" { # NOSONAR Es el destino de los logs: registrarse a sí mismo crea un ciclo infinito de entregas (documentación de AWS)
   #checkov:skip=CKV_AWS_18:Es el bucket destino de los logs de acceso: registrar sus propios accesos en si mismo genera un ciclo infinito de entregas (documentacion de AWS)
   #checkov:skip=CKV_AWS_145:S3 solo entrega logs de acceso a buckets con SSE-S3; con SSE-KMS por defecto los logs no llegan (documentacion de AWS)
   #checkov:skip=CKV_AWS_144:Sin replicacion entre regiones: los logs de acceso son evidencia operativa con expiracion, no datos del negocio; alcance del PMV
