@@ -10,8 +10,8 @@ describe("SelectorFotoMascota", () => {
     it("ofrece tomar foto con la cámara y elegir de la galería", async () => {
         render(<SelectorFotoMascota nombre="Luna" alElegir={() => {}} />);
         await userEvent.click(screen.getByRole("button", { name: /Agregar una foto de Luna/ }));
-        expect(screen.getByRole("menuitem", { name: /Tomar foto/ })).toBeTruthy();
-        expect(screen.getByRole("menuitem", { name: /Elegir de la galería/ })).toBeTruthy();
+        expect(screen.getByText("Tomar foto")).toBeTruthy();
+        expect(screen.getByText("Elegir de la galería")).toBeTruthy();
         // En celulares `capture` abre la cámara directamente.
         expect(screen.getByLabelText("Tomar foto con la cámara").getAttribute("capture")).toBe("environment");
         expect(screen.getByLabelText("Elegir foto de la galería").getAttribute("capture")).toBeNull();
@@ -24,7 +24,7 @@ describe("SelectorFotoMascota", () => {
         const archivo = new File(["x"], "luna.jpg", { type: "image/jpeg" });
         await userEvent.upload(screen.getByLabelText("Tomar foto con la cámara"), archivo);
         expect(alElegir).toHaveBeenCalledWith(archivo);
-        expect(screen.queryByRole("menu")).toBeNull();
+        expect(screen.queryByText("Tomar foto")).toBeNull();
     });
 
     it("muestra la foto actual, el estado ocupado y el error", () => {

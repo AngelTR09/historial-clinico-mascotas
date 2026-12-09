@@ -45,7 +45,7 @@ export async function registrarMascota(ports, idDueno, input, { proyectar = true
                 throw new Error("No se pudo crear la mascota");
             }
             if (proyectar) {
-                solicitarProyeccionPerfilPublico(ports, insertada.id);
+                void solicitarProyeccionPerfilPublico(ports, insertada.id);
             }
             return {
                 id: insertada.id,
