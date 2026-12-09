@@ -34,6 +34,10 @@ export const duenos = pgTable("owners", {
     bloqueadoHasta: timestamp("locked_until", { withTimezone: true }),
     // `sub` del usuario de Cognito vinculado a esta cuenta; nulo hasta que se vincula.
     cognitoSub: text("cognito_sub"),
+    // Quien administra la plataforma: aprueba veterinarios y suspende cuentas (ver routes/admin.js).
+    esAdministrador: boolean("is_admin").notNull().default(false),
+    // Cuenta suspendida por un administrador: la sesión sigue válida, pero toda solicitud se rechaza.
+    suspendidoEn: timestamp("suspended_at", { withTimezone: true }),
 }, (table) => [
     uniqueIndex("owners_doc_hmac_idx").on(table.hmacDocumento),
     uniqueIndex("owners_cognito_sub_idx").on(table.cognitoSub),
