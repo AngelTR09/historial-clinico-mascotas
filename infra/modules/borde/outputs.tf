@@ -22,3 +22,8 @@ output "zona_distribucion" {
   description = "Zona alojada de CloudFront, para el registro de alias."
   value       = aws_cloudfront_distribution.principal.hosted_zone_id
 }
+
+output "arn_bucket_web" {
+  description = "ARN del bucket de la web."
+  value       = aws_s3_bucket.web.arn
+}

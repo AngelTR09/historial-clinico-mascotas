@@ -1,6 +1,7 @@
 mock_provider "aws" {}
 
 variables {
+  id_bucket_logs        = "hcm-logs-datos-123456789012"
   id_vpc                = "vpc-123"
   ids_subredes_publicas = ["subnet-aaa", "subnet-bbb"]
   id_sg_alb             = "sg-alb"
@@ -182,5 +183,14 @@ run "con_limite_los_dos_roles_lo_llevan" {
   assert {
     condition     = endswith(aws_iam_role.tarea.permissions_boundary, ":policy/hcm-limite-permisos") && endswith(aws_iam_role.ejecucion.permissions_boundary, ":policy/hcm-limite-permisos")
     error_message = "Los roles de la tarea y de ejecución llevan el límite."
+  }
+}
+
+run "el_alb_registra_sus_accesos" {
+  command = plan
+
+  assert {
+    condition     = one(aws_lb.api.access_logs).enabled && one(aws_lb.api.access_logs).bucket == "hcm-logs-datos-123456789012" && one(aws_lb.api.access_logs).prefix == "alb"
+    error_message = "El ALB debe entregar sus logs de acceso al bucket de logs, bajo el prefijo alb."
   }
 }

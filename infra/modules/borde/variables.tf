@@ -60,3 +60,13 @@ variable "nombre_origen" {
   description = "Nombre del ALB cubierto por su certificado: CloudFront le habla por HTTPS usando este nombre."
   default     = null
 }
+
+variable "id_bucket_logs" {
+  type        = string
+  description = "Bucket que recibe los logs de acceso de S3 (módulo logs-acceso). Obligatorio: sin él no queda evidencia de quién leyó o borró objetos con credenciales de AWS (CKV_AWS_18)."
+}
+
+variable "dominio_bucket_logs_cloudfront" {
+  type        = string
+  description = "Dominio del bucket que recibe el registro estándar de CloudFront (módulo logs-acceso, con registrar_cloudfront)."
+}

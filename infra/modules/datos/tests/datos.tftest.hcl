@@ -1,6 +1,7 @@
 mock_provider "aws" {}
 
 variables {
+  id_bucket_logs        = "hcm-logs-datos-123456789012"
   arn_clave_datos       = "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555"
   ids_subredes_privadas = ["subnet-aaa", "subnet-bbb"]
   id_sg_db              = "sg-123"
@@ -76,5 +77,14 @@ run "el_parametro_de_ssl_usa_el_metodo_que_aws_informa" {
   assert {
     condition     = one([for p in aws_db_parameter_group.postgres.parameter : p if p.name == "rds.force_ssl"]).apply_method == "pending-reboot" && one([for p in aws_db_parameter_group.postgres.parameter : p if p.name == "rds.force_ssl"]).value == "1"
     error_message = "rds.force_ssl debe seguir en 1, con el apply_method que AWS devuelve (pending-reboot) para no mostrar cambios falsos."
+  }
+}
+
+run "el_bucket_de_evidencias_registra_sus_accesos" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket_logging.evidencias.target_bucket == "hcm-logs-datos-123456789012" && aws_s3_bucket_logging.evidencias.target_prefix == "evidencias/"
+    error_message = "El bucket de evidencias debe registrar sus accesos en el bucket de logs, bajo el prefijo evidencias/."
   }
 }

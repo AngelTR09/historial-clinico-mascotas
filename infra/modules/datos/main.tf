@@ -110,15 +110,20 @@ resource "aws_dynamodb_table" "perfil_publico" {
 
 # S3 de evidencias
 
-# aws-s3-enable-bucket-logging: Sin logs de acceso de S3: la auditoría de expedientes (RN 9) vive en audit_log, no en logs de S3.
-#tfsec:ignore:aws-s3-enable-bucket-logging
 resource "aws_s3_bucket" "evidencias" {
   force_destroy = var.forzar_borrado
-  #checkov:skip=CKV_AWS_18:Sin logs de acceso: la auditoria de expedientes (RN 9) vive en audit_log, no en logs de S3
   #checkov:skip=CKV_AWS_144:Sin replicacion entre regiones: no la exige ningun RNF y duplicaria el costo de las imagenes
   bucket = "${var.nombre_proyecto}-evidencias-${data.aws_caller_identity.actual.account_id}"
 
   tags = var.etiquetas_comunes
+}
+
+# audit_log (RN 9) registra lo que pasa por la API. Esto registra el resto: quién leyó o borró una foto clínica
+# entrando al bucket con credenciales de AWS.
+resource "aws_s3_bucket_logging" "evidencias" {
+  bucket        = aws_s3_bucket.evidencias.id
+  target_bucket = var.id_bucket_logs
+  target_prefix = "evidencias/"
 }
 
 resource "aws_s3_bucket_versioning" "evidencias" {

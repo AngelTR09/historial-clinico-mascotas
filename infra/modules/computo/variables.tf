@@ -244,3 +244,8 @@ variable "nombre_limite_permisos" {
   description = "Política que acota los roles de este módulo (la crea el bootstrap con usar_limite_permisos). Vacío: los roles no llevan límite."
   default     = ""
 }
+
+variable "id_bucket_logs" {
+  type        = string
+  description = "Bucket que recibe los logs de acceso del ALB (módulo logs-acceso, con registrar_alb)."
+}

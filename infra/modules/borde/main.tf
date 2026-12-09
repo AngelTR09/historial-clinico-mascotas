@@ -59,16 +59,21 @@ locals {
   origen_todo_menos_host = data.aws_cloudfront_origin_request_policy.todo_menos_host.id
 }
 
-# aws-s3-enable-bucket-logging: Sin logs de acceso: CloudFront es el único lector y el contenido es público.
-#tfsec:ignore:aws-s3-enable-bucket-logging
 resource "aws_s3_bucket" "web" {
   force_destroy = var.forzar_borrado
-  #checkov:skip=CKV_AWS_18:Sin logs de acceso: CloudFront es el unico lector y sirve contenido publico
   #checkov:skip=CKV_AWS_144:Sin replicacion: el build se regenera desde el repositorio
   #checkov:skip=CKV_AWS_145:SSE-S3 basta: son archivos estaticos publicos; con KMS el OAC exigiria permisos extra en la clave
   bucket = "${var.nombre_proyecto}-web-${data.aws_caller_identity.actual.account_id}"
 
   tags = var.etiquetas_comunes
+}
+
+# CloudFront es el único lector, pero quien publica la web escribe en este bucket: el log deja constancia de
+# quién cambió o borró un archivo del sitio.
+resource "aws_s3_bucket_logging" "web" {
+  bucket        = aws_s3_bucket.web.id
+  target_bucket = var.id_bucket_logs
+  target_prefix = "web/"
 }
 
 resource "aws_s3_bucket_versioning" "web" {
@@ -186,14 +191,11 @@ resource "aws_cloudfront_cache_policy" "ficha_publica" {
   }
 }
 
-# aws-cloudfront-enable-logging: Sin logs de acceso de CloudFront en el PMV: costo y mantenimiento sin RNF que los pida (alcance del PMV).
 # Con dominio y WAF habilitados se cumplen estas reglas. Sin ellos (valor por defecto mientras el equipo no tenga
 # dominio ni apruebe el costo del WAF) quedan omitidas con ese motivo.
 # aws-cloudfront-use-secure-tls-policy: sin dominio propio, el certificado por defecto de CloudFront no permite fijar la versión mínima de TLS; con dominio se fija TLSv1.2_2021.
 #tfsec:ignore:aws-cloudfront-use-secure-tls-policy
-#tfsec:ignore:aws-cloudfront-enable-logging
 resource "aws_cloudfront_distribution" "principal" {
-  #checkov:skip=CKV_AWS_86:Sin logs de acceso de CloudFront en el PMV: costo y mantenimiento sin RNF que los pida
   #checkov:skip=CKV2_AWS_42:El certificado propio se usa cuando hay dominio (variable dominio, docs/adr/0002); sin el no hay certificado ACM posible
   #checkov:skip=CKV_AWS_174:TLSv1.2_2021 se fija cuando hay dominio (docs/adr/0002); el certificado por defecto de CloudFront no permite fijarlo
   #checkov:skip=CKV_AWS_68:El WAF se asocia con habilitar_waf=true, pendiente de aprobar su costo (docs/adr/0002)
@@ -207,6 +209,15 @@ resource "aws_cloudfront_distribution" "principal" {
   price_class         = var.clase_de_precio
   web_acl_id          = var.arn_waf
   aliases             = var.dominio == "" ? [] : [var.dominio]
+
+  # Registro estándar (CKV_AWS_86): una línea por solicitud que llega al borde, incluidas las que
+  # CloudFront responde desde su caché y nunca llegan al ALB ni a la API. Sin cookies: no hacen falta
+  # para investigar un incidente y pueden llevar datos de sesión.
+  logging_config {
+    bucket          = var.dominio_bucket_logs_cloudfront
+    prefix          = "cloudfront/"
+    include_cookies = false
+  }
 
   origin {
     origin_id                = "web"

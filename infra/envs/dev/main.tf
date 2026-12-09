@@ -49,10 +49,39 @@ module "seguridad" {
   }
 }
 
+# Destino de los logs de acceso de los buckets de la web y de las evidencias (CKV_AWS_18) y del ALB (CKV_AWS_91).
+# Cada uno escribe bajo su prefijo.
+module "logs_acceso" {
+  source = "../../modules/logs-acceso"
+
+  nombre_proyecto = local.prefijo
+
+  proposito           = "datos"
+  forzar_borrado      = !local.proteger
+  etiquetas_comunes   = local.etiquetas
+  arns_buckets_origen = [module.datos.arn_bucket_evidencias, module.borde.arn_bucket_web]
+  registrar_alb       = true
+}
+
+# Destino del registro estándar de CloudFront (CKV_AWS_86). Va aparte porque CloudFront escribe con
+# una ACL y ese bucket no puede tenerlas desactivadas, como sí las tienen todos los demás.
+module "logs_borde" {
+  source = "../../modules/logs-acceso"
+
+  nombre_proyecto = local.prefijo
+
+  proposito            = "borde"
+  forzar_borrado       = !local.proteger
+  etiquetas_comunes    = local.etiquetas
+  registrar_cloudfront = true
+}
+
 module "datos" {
   source = "../../modules/datos"
 
   nombre_proyecto = local.prefijo
+
+  id_bucket_logs = module.logs_acceso.id_bucket_logs
 
   forzar_borrado        = !local.proteger
   etiquetas_comunes     = local.etiquetas
@@ -95,6 +124,8 @@ module "computo" {
   nombre_limite_permisos = var.nombre_limite_permisos
 
   nombre_proyecto = local.prefijo
+
+  id_bucket_logs = module.logs_acceso.id_bucket_logs
 
   forzar_borrado        = !local.proteger
   etiquetas_comunes     = local.etiquetas
@@ -164,6 +195,10 @@ module "borde" {
   source = "../../modules/borde"
 
   nombre_proyecto = local.prefijo
+
+  id_bucket_logs = module.logs_acceso.id_bucket_logs
+
+  dominio_bucket_logs_cloudfront = module.logs_borde.dominio_bucket_logs
 
   forzar_borrado           = !local.proteger
   etiquetas_comunes        = local.etiquetas

@@ -20,11 +20,25 @@ locals {
   }
 }
 
+# Destino de los logs de acceso del bucket de estado (CKV_AWS_18). Es un bucket aparte, como en todos los entornos:
+# un bucket no puede registrarse a sí mismo.
+module "logs_tfstate" {
+  source = "../../modules/logs-acceso"
+
+  nombre_proyecto = var.nombre_proyecto
+
+  proposito           = "tfstate"
+  etiquetas_comunes   = local.etiquetas
+  arns_buckets_origen = [module.estado.arn_bucket_estado]
+}
+
 module "estado" {
   source = "../../modules/bootstrap"
 
   nombre_proyecto   = var.nombre_proyecto
   etiquetas_comunes = local.etiquetas
+
+  id_bucket_logs = module.logs_tfstate.id_bucket_logs
 }
 
 module "presupuesto" {

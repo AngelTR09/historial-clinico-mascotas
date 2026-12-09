@@ -20,3 +20,8 @@ variable "dias_retencion_versiones_antiguas" {
     error_message = "Conservar al menos 30 días de versiones del estado para poder recuperarlo."
   }
 }
+
+variable "id_bucket_logs" {
+  type        = string
+  description = "Bucket que recibe los logs de acceso de S3 (módulo logs-acceso). Obligatorio: sin él no queda evidencia de quién leyó o borró objetos con credenciales de AWS (CKV_AWS_18)."
+}

@@ -1,6 +1,10 @@
 # Corre sin credenciales ni cuenta AWS: `terraform test` con proveedor simulado.
 mock_provider "aws" {}
 
+variables {
+  id_bucket_logs = "hcm-logs-tfstate-123456789012"
+}
+
 run "estado_cifrado_versionado_y_privado" {
   command = plan
 
@@ -54,4 +58,13 @@ run "rechaza_retencion_corta" {
   }
 
   expect_failures = [var.dias_retencion_versiones_antiguas]
+}
+
+run "el_estado_registra_sus_accesos_en_el_bucket_de_logs" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket_logging.estado.target_bucket == "hcm-logs-tfstate-123456789012" && aws_s3_bucket_logging.estado.target_prefix == "tfstate/"
+    error_message = "El bucket de estado debe registrar sus accesos en el bucket de logs, bajo el prefijo tfstate/."
+  }
 }
