@@ -147,6 +147,17 @@ resource "aws_iam_role_policy" "plan_estado" {
         Action      = "ssm:GetParameter*"
         NotResource = ["arn:aws:ssm:*:${local.cuenta}:parameter/${var.nombre_proyecto}/*", "arn:aws:ssm:*:${local.cuenta}:parameter/${var.nombre_proyecto}-*/*"]
       },
+      # Esos parámetros son SecureString (OCR_ENABLED), y para leerlos el plan debe descifrarlos con la clave de datos del
+      # entorno. Esa clave la crea cada entorno, no el bootstrap, así que no se puede nombrar aquí: se permite descifrar solo
+      # cuando la llamada la hace Systems Manager (kms:ViaService). Con eso el rol no puede usar la clave para nada más, y
+      # NoLeerOtrosParametros sigue limitando qué parámetros alcanza.
+      {
+        Sid       = "DescifrarParametrosDelProyecto"
+        Effect    = "Allow"
+        Action    = "kms:Decrypt"
+        Resource  = "arn:aws:kms:${var.region}:${local.cuenta}:key/*"
+        Condition = { StringEquals = { "kms:ViaService" = "ssm.${var.region}.amazonaws.com" } }
+      },
     ]
   })
 }
