@@ -96,7 +96,7 @@ async function crearEventoSalud(ports, { idMascota, especie, autor, nombreProfes
     }
     if (insertado.tipo === "vacuna") {
         ports.cola.enqueue(TEMA_NORMALIZADOR, { idEvento: insertado.id, textoOriginal: insertado.textoOriginal, species: especie });
-        solicitarProyeccionPerfilPublico(ports, idMascota);
+        void solicitarProyeccionPerfilPublico(ports, idMascota);
     }
     return aEventoSalud(insertado);
 }

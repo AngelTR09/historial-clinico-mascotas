@@ -84,7 +84,7 @@ export async function registrarCamada(ports, idDueno, inputs) {
     });
     // Solo después de confirmar la transacción: una camada revertida no debe proyectar nada.
     for (const mascota of creadas) {
-        solicitarProyeccionPerfilPublico(ports, mascota.id);
+        void solicitarProyeccionPerfilPublico(ports, mascota.id);
     }
     return creadas;
 }

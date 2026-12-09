@@ -104,7 +104,7 @@ caso() {
     "$@"
   ) > "$salida" 2>&1
   local estado=$?
-  if [ "$estado" -eq 0 ]; then
+  if [[ "$estado" -eq 0 ]]; then
     echo "ok     $nombre"
   else
     echo "FALLA  $nombre"
@@ -126,11 +126,11 @@ t_los_correos_se_tapan() {
     echo "hcm-api@sha256:0123 sin cambios"
     echo "destroy identidad viejo@example.com" >&2
     exit 2' 2> "$errores") || estado=$?
-  [ "$estado" -eq 2 ]
-  [ "$out" = 'create aws_sns_topic_subscription.alertas_correo["<correo>"]
+  [[ "$estado" -eq 2 ]]
+  [[ "$out" = 'create aws_sns_topic_subscription.alertas_correo["<correo>"]
 dos: <correo>,<correo>
-hcm-api@sha256:0123 sin cambios' ]
-  [ "$(cat "$errores")" = "destroy identidad <correo>" ]
+hcm-api@sha256:0123 sin cambios' ]]
+  [[ "$(cat "$errores")" = "destroy identidad <correo>" ]]
   rm -f "$errores"
   bash "$scripts/ocultar-correos.sh" true
 }
@@ -140,9 +140,9 @@ t_los_correos_salen_de_secretos() {
   if grep -rnE 'vars\.CORREO' "$flujos"; then return 1; fi
   local llamadas f
   llamadas=$(grep -c 'uses: ./.github/workflows/desplegar-entorno.yml' "$flujos/deploy.yml")
-  [ "$llamadas" -gt 0 ]
+  [[ "$llamadas" -gt 0 ]]
   for f in CORREO_ALERTAS CORREO_REMITENTE; do
-    [ "$(grep -c "$f: \${{ secrets.$f }}" "$flujos/deploy.yml")" -eq "$llamadas" ]
+    [[ "$(grep -c "$f: \${{ secrets.$f }}" "$flujos/deploy.yml")" -eq "$llamadas" ]]
   done
 }
 
@@ -153,7 +153,7 @@ t_el_plan_pasa_por_el_filtro() {
   local sin_filtro
   sin_filtro=$(grep -rnE '(terraform (plan|apply) -|revisar-plan\.sh "|jq -r .\.resource_changes|docker run .*conftest)' "$flujos" \
     | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | grep -v 'ocultar-correos.sh' || true)
-  [ -z "$sin_filtro" ] || { echo "$sin_filtro"; return 1; }
+  [[ -z "$sin_filtro" ]] || { echo "$sin_filtro"; return 1; }
   grep -q 'ocultar-correos.sh" terraform apply' "$flujos/desplegar-entorno.yml"
 }
 
@@ -550,5 +550,5 @@ caso "prueba de humo falla si la web no da 200" t_humo_falla_si_la_web_no_da_200
 
 rm -f "$BITACORA" "$ENTRADA_TAREA" "$salida"
 echo
-if [ "$fallos" -eq 0 ]; then echo "todas las pruebas pasan"; else echo "$fallos prueba(s) fallan"; fi
+if [[ "$fallos" -eq 0 ]]; then echo "todas las pruebas pasan"; else echo "$fallos prueba(s) fallan"; fi
 exit "$fallos"

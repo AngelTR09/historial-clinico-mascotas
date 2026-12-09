@@ -41,6 +41,6 @@ export async function confirmarFotoMascota(ports, idDueno, idMascota, clave) {
         throw new ErrorSolicitudInvalida("La clave de la foto no corresponde a esta mascota");
     }
     const [actualizada] = await db.update(mascotas).set({ claveFoto: clave }).where(eq(mascotas.id, idMascota)).returning();
-    solicitarProyeccionPerfilPublico(ports, idMascota);
+    void solicitarProyeccionPerfilPublico(ports, idMascota);
     return mascotaParaDuenoConFoto(ports, actualizada);
 }

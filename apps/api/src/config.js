@@ -9,6 +9,14 @@ const AWS_OBLIGATORIAS = ["BUCKET_EVIDENCIAS", "TABLA_PERFIL_PUBLICO", "URL_COLA
 // documentos, así que no reciben esos secretos (mínimo privilegio).
 const SOLO_API = ["JWT_SECRET", "DOC_ENCRYPTION_KEY", "DOC_HMAC_PEPPER"];
 const codificar = encodeURIComponent;
+/** Quita las barras del final sin expresión regular (una regex `/+$` se vuelve cuadrática con muchas barras). */
+function quitarBarrasFinales(texto) {
+    let fin = texto.length;
+    while (fin > 0 && texto[fin - 1] === "/") {
+        fin--;
+    }
+    return texto.slice(0, fin);
+}
 export const esquemaEntorno = z
     .object({
     // Local: una URL completa. En AWS la base se describe con DB_*: RDS genera la contraseña
@@ -67,7 +75,7 @@ export const esquemaEntorno = z
     COGNITO_EMISOR: z
         .string()
         .min(1)
-        .transform((valor) => (valor.startsWith("https://") ? valor : `https://${valor}`).replace(/\/+$/, ""))
+        .transform((valor) => quitarBarrasFinales(valor.startsWith("https://") ? valor : `https://${valor}`))
         .optional(),
     COGNITO_CLIENTE: z.string().min(1).optional(),
     // Id del user pool (así lo llama Terraform). La API lo usa para asignar grupos y lo publica para la web.

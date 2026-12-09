@@ -281,27 +281,27 @@ export function PaginaDetalleMascota() {
             <input type="hidden" {...register("idMascota")} value={petId}/>
             <input type="hidden" {...register("claveIdempotencia")} value={claveIdempotencia}/>
             <div>
-              <label className="mb-2 block text-sm font-medium text-ink">Tipo</label>
-              <select className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("tipo")}>
+              <label htmlFor="evento-tipo" className="mb-2 block text-sm font-medium text-ink">Tipo</label>
+              <select id="evento-tipo" className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("tipo")}>
                 {TIPOS_EVENTO_SALUD.map((tipo) => (<option key={tipo} value={tipo}>
                     {etiquetaTipoEvento(tipo)}
                   </option>))}
               </select>
             </div>
             <div>
-              <label className="mb-2 block text-sm font-medium text-ink">Fecha</label>
-              <input type="date" aria-describedby="ayuda-fecha-evento" max={MAXIMO_EVENTO} min={HACE_30_ANIOS} className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("fechaEvento", { onChange: () => trigger("fechaEvento") })}/>
+              <label htmlFor="evento-fecha" className="mb-2 block text-sm font-medium text-ink">Fecha</label>
+              <input id="evento-fecha" type="date" aria-describedby="ayuda-fecha-evento" max={MAXIMO_EVENTO} min={HACE_30_ANIOS} className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("fechaEvento", { onChange: () => trigger("fechaEvento") })}/>
               {errors.fechaEvento && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.fechaEvento.message}</p>}
               <p id="ayuda-fecha-evento" className="mt-2 text-xs text-ink-faint">Con una fecha futura (hasta un mes) queda como recordatorio.</p>
             </div>
             <div className="sm:col-span-2">
-              <label className="mb-2 block text-sm font-medium text-ink">Descripción</label>
-              <Entrada className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" placeholder="Antirrábica, control anual, desparasitación..." {...register("textoOriginal")} {...entrada("textoEvento")}/>
+              <label htmlFor="evento-descripcion" className="mb-2 block text-sm font-medium text-ink">Descripción</label>
+              <Entrada id="evento-descripcion" className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" placeholder="Antirrábica, control anual, desparasitación..." {...register("textoOriginal")} {...entrada("textoEvento")}/>
               {errors.textoOriginal && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.textoOriginal.message}</p>}
             </div>
             <div className="sm:col-span-2">
-              <label className="mb-2 block text-sm font-medium text-ink">Veterinario (opcional)</label>
-              <Entrada className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("nombreProfesional")} {...entrada("profesional")}/>
+              <label htmlFor="evento-profesional" className="mb-2 block text-sm font-medium text-ink">Veterinario (opcional)</label>
+              <Entrada id="evento-profesional" className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("nombreProfesional")} {...entrada("profesional")}/>
             </div>
             <div className="sm:col-span-2">
               {crearEvento.isError && <p className="mb-2 text-sm text-clay-ink">{crearEvento.error.message}</p>}

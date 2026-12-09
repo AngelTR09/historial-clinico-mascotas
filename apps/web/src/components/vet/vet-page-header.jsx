@@ -14,7 +14,7 @@ export function EncabezadoPaginaVeterinario({ mostrarCerrarSesion = false }) {
       <BotonTema/>
       {mostrarCerrarSesion && (<button type="button" onClick={() => {
                 cerrarSesion("veterinario");
-                navigate("/vet");
+                void navigate("/vet");
             }} className="flex min-h-11 items-center rounded-md px-3 text-sm text-ink-soft hover:bg-surface-sunken hover:text-ink">
           Cerrar sesión
         </button>)}

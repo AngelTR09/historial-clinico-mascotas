@@ -255,22 +255,22 @@ export function PaginaPanel() {
                 <p className="text-xs text-ink-faint">Foto opcional — saldrá en la ficha que se abre con el QR</p>
               </div>
               <div>
-                <label className="mb-2 block text-sm font-medium text-ink">Nombre</label>
-                <Entrada className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("nombre")} {...entrada("nombreMascota")}/>
+                <label htmlFor="mascota-nombre" className="mb-2 block text-sm font-medium text-ink">Nombre</label>
+                <Entrada id="mascota-nombre" className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("nombre")} {...entrada("nombreMascota")}/>
                 {errors.nombre && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.nombre.message}</p>}
               </div>
               <div>
-                <label className="mb-2 block text-sm font-medium text-ink">Especie</label>
-                <Entrada className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" placeholder="perro, gato..." {...register("especie")} {...entrada("especie")}/>
+                <label htmlFor="mascota-especie" className="mb-2 block text-sm font-medium text-ink">Especie</label>
+                <Entrada id="mascota-especie" className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" placeholder="perro, gato..." {...register("especie")} {...entrada("especie")}/>
                 {errors.especie && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.especie.message}</p>}
               </div>
               <div>
-                <label className="mb-2 block text-sm font-medium text-ink">Raza (opcional)</label>
-                <Entrada className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("raza")} {...entrada("raza")}/>
+                <label htmlFor="mascota-raza" className="mb-2 block text-sm font-medium text-ink">Raza (opcional)</label>
+                <Entrada id="mascota-raza" className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("raza")} {...entrada("raza")}/>
               </div>
               <div>
-                <label className="mb-2 block text-sm font-medium text-ink">Sexo (opcional)</label>
-                <select className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("sexo")}>
+                <label htmlFor="mascota-sexo" className="mb-2 block text-sm font-medium text-ink">Sexo (opcional)</label>
+                <select id="mascota-sexo" className="w-full min-h-11 rounded-md border border-control-border px-3 bg-surface text-ink hover:border-ink-soft focus:border-pine focus:outline-none focus:shadow-focus" {...register("sexo")}>
                   <option value="">Sin dato</option>
                   <option value="macho">Macho</option>
                   <option value="hembra">Hembra</option>

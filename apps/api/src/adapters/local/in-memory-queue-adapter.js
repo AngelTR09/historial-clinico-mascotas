@@ -46,7 +46,7 @@ export class AdaptadorColaEnMemoria {
                 });
             });
             this.enCurso.add(tarea);
-            tarea.finally(() => this.enCurso.delete(tarea));
+            void tarea.finally(() => this.enCurso.delete(tarea));
         }
     }
     subscribe(topic, handler) {

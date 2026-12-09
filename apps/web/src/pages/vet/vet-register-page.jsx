@@ -57,8 +57,8 @@ export function PaginaRegistroVeterinario() {
             {completar.motivo ?? "Tu correo ya está confirmado. Completa tus datos profesionales para terminar el registro."}
           </p>)}
         <div>
-          <label className="mb-2 block text-sm font-medium text-ink">País de tu licencia</label>
-          <select className={CLASE_INPUT} {...register("pais")}>
+          <label htmlFor="vet-pais" className="mb-2 block text-sm font-medium text-ink">País de tu licencia</label>
+          <select id="vet-pais" className={CLASE_INPUT} {...register("pais")}>
             {OPCIONES_PAIS.map(({ codigo, nombre }) => (<option key={codigo} value={codigo}>
                 {nombre}
               </option>))}
@@ -67,22 +67,22 @@ export function PaginaRegistroVeterinario() {
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-medium text-ink">Entidad que emitió tu licencia</label>
-          <Entrada className={CLASE_INPUT} placeholder="Ej.: CMVP, Colegio Oficial de Veterinarios de Madrid" {...register("autoridadEmisora")} {...entrada("autoridad")}/>
+          <label htmlFor="vet-autoridad" className="mb-2 block text-sm font-medium text-ink">Entidad que emitió tu licencia</label>
+          <Entrada id="vet-autoridad" className={CLASE_INPUT} placeholder="Ej.: CMVP, Colegio Oficial de Veterinarios de Madrid" {...register("autoridadEmisora")} {...entrada("autoridad")}/>
           {errors.autoridadEmisora && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.autoridadEmisora.message}</p>}
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-medium text-ink">Número de licencia o colegiatura</label>
-          <Entrada className={`${CLASE_INPUT} font-mono`} {...register("numeroLicencia")} {...entrada("licencia")}/>
+          <label htmlFor="vet-licencia" className="mb-2 block text-sm font-medium text-ink">Número de licencia o colegiatura</label>
+          <Entrada id="vet-licencia" className={`${CLASE_INPUT} font-mono`} {...register("numeroLicencia")} {...entrada("licencia")}/>
           {errors.numeroLicencia && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.numeroLicencia.message}</p>}
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-medium text-ink">
+          <label htmlFor="vet-fiscal" className="mb-2 block text-sm font-medium text-ink">
             Identificador fiscal del establecimiento <span className="font-normal text-ink-soft">(opcional)</span>
           </label>
-          <Entrada className={`${CLASE_INPUT} font-mono`} placeholder="RUC, EIN, NIF..." {...register("identificadorFiscal")} {...entrada("fiscal")}/>
+          <Entrada id="vet-fiscal" className={`${CLASE_INPUT} font-mono`} placeholder="RUC, EIN, NIF..." {...register("identificadorFiscal")} {...entrada("fiscal")}/>
           {errors.identificadorFiscal && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.identificadorFiscal.message}</p>}
         </div>
 

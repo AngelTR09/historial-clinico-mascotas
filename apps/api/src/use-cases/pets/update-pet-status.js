@@ -28,6 +28,6 @@ export async function actualizarEstadoMascota(ports, idDueno, idMascota, input) 
     if (!actualizada) {
         throw new Error("No se pudo actualizar el estado de la mascota");
     }
-    solicitarProyeccionPerfilPublico(ports, idMascota);
+    void solicitarProyeccionPerfilPublico(ports, idMascota);
     return mascotaParaDueno(actualizada);
 }

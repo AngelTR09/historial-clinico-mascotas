@@ -28,11 +28,11 @@ export function SelectorFotoMascota({ urlFoto, nombre = "tu mascota", alElegir, 
         </span>
       </button>
 
-      {abierto && (<div role="menu" className="rise absolute left-1/2 top-full z-30 mt-3 w-52 -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface shadow-[var(--shadow-md)]">
-          <label htmlFor={idCamara} role="menuitem" className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm text-ink hover:bg-pine-tint">
+      {abierto && (<div className="rise absolute left-1/2 top-full z-30 mt-3 w-52 -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-surface shadow-[var(--shadow-md)]">
+          <label htmlFor={idCamara} className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-sm text-ink hover:bg-pine-tint">
             <Camera className="h-4 w-4 text-pine"/> Tomar foto
           </label>
-          <label htmlFor={idGaleria} role="menuitem" className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-border px-3 text-sm text-ink hover:bg-pine-tint">
+          <label htmlFor={idGaleria} className="flex min-h-11 cursor-pointer items-center gap-2 border-t border-border px-3 text-sm text-ink hover:bg-pine-tint">
             <ImagenIcono className="h-4 w-4 text-pine"/> Elegir de la galería
           </label>
         </div>)}

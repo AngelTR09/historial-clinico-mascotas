@@ -5,7 +5,7 @@
 # Devuelve el código de salida del comando y mantiene separadas la salida normal y la de errores.
 #   ocultar-correos.sh <comando> [argumentos...]
 set -o pipefail
-if [ "$#" -eq 0 ]; then
+if [[ "$#" -eq 0 ]]; then
   echo "Uso: ocultar-correos.sh <comando> [argumentos...]" >&2
   exit 64
 fi
