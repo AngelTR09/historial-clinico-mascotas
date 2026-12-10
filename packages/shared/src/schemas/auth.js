@@ -47,4 +47,14 @@ export const esquemaCambioContrasena = z
     })
     .refine((datos) => datos.contrasenaNueva !== datos.contrasenaActual, { path: ["contrasenaNueva"], message: "Elige una contraseña distinta a la actual" });
 
+/** "Olvidé mi contraseña": solo el correo. No se pide el rol; el servidor lo busca entre dueños y veterinarios. */
+export const esquemaOlvidoContrasena = z.object({ correo });
+
+/** Segundo paso: el código que llegó al correo y la contraseña nueva, con la política del alta. */
+export const esquemaRestablecerContrasena = z.object({
+    correo,
+    codigo: z.string().regex(/^\d{6}$/, "El código tiene 6 dígitos"),
+    contrasenaNueva: esquemaContrasena,
+});
+
 export { INTENTOS_MAXIMOS_CODIGO };

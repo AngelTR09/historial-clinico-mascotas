@@ -1,10 +1,13 @@
 import "../env.js";
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { SignJWT } from "jose";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import { config } from "../config.js";
 import { construirPuertosLocales } from "../container.js";
+import { db } from "../db/client.js";
+import { verificacionesCorreo } from "../db/schema.js";
 import { crearRastreadorFixtures, limpiarFixtures } from "../test-support/fixtures.js";
 
 const CONTRASENA = "Clave-Segura-2026!";
@@ -190,3 +193,41 @@ describe("cambio de contraseña con la sesión abierta", () => {
         expect((await cambiar(token, { rol: "veterinario", contrasenaActual: CONTRASENA, contrasenaNueva: NUEVA })).statusCode).toBe(401);
     });
 });
+
+describe("olvidé mi contraseña", () => {
+    const NUEVA = "Otra-Clave-Segura-2027!";
+    const entrar = (correo, contrasena) => post("/auth/login", { correo, contrasena });
+    const codigoParaRestablecer = () => enviados.filter((n) => n.template === "codigo_restablecer_contrasena").at(-1)?.data.codigo;
+
+    /** Cuenta ya verificada y sin el minuto de espera entre códigos que dejó el registro. */
+    async function cuentaLista() {
+        const { datos, idDueno } = await registrarYVerificar();
+        await db.update(verificacionesCorreo).set({ creadoEn: new Date(Date.now() - 120_000) }).where(eq(verificacionesCorreo.idDueno, idDueno));
+        return datos;
+    }
+
+    it("el código que llega al correo permite poner una contraseña nueva, una sola vez", async () => {
+        const datos = await cuentaLista();
+        expect((await post("/auth/forgot-password", { correo: datos.correo })).statusCode).toBe(202);
+        const cuerpo = { correo: datos.correo, codigo: codigoParaRestablecer(), contrasenaNueva: NUEVA };
+        expect((await post("/auth/reset-password", cuerpo)).statusCode).toBe(204);
+        expect((await entrar(datos.correo, NUEVA)).statusCode).toBe(200);
+        expect((await entrar(datos.correo, CONTRASENA)).statusCode).toBe(401);
+        expect((await post("/auth/reset-password", cuerpo)).statusCode).toBe(400);
+    });
+
+    it("con un código equivocado responde 400 y la contraseña sigue igual", async () => {
+        const datos = await cuentaLista();
+        await post("/auth/forgot-password", { correo: datos.correo });
+        const equivocado = codigoParaRestablecer() === "000000" ? "111111" : "000000";
+        expect((await post("/auth/reset-password", { correo: datos.correo, codigo: equivocado, contrasenaNueva: NUEVA })).statusCode).toBe(400);
+        expect((await entrar(datos.correo, CONTRASENA)).statusCode).toBe(200);
+    });
+
+    it("un correo sin cuenta recibe la misma respuesta y no se envía nada", async () => {
+        const respuesta = await post("/auth/forgot-password", { correo: `nadie-${randomUUID()}@example.com` });
+        expect(respuesta.statusCode).toBe(202);
+        expect(enviados).toHaveLength(0);
+    });
+});
+

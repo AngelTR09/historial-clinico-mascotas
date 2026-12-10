@@ -147,6 +147,16 @@ export function crearProveedorCognito({ api, cliente }) {
             return renovando.get(rol);
         },
         cerrarSesion: (rol) => cliente.salir(rol),
+        async olvideContrasena({ correo }) {
+            try {
+                await cliente.pedirRecuperacion(correo);
+            }
+            catch (error) {
+                // Mismo resultado exista o no la cuenta, y aunque no haya terminado de confirmarse.
+                if (!["UserNotFoundException", "InvalidParameterException"].includes(codigoDe(error))) throw traducir(error);
+            }
+        },
+        restablecerContrasena: ({ correo, codigo, contrasenaNueva }) => conErroresTraducidos(cliente.restablecer(correo, codigo, contrasenaNueva)),
         async cambiarContrasena({ rol, contrasenaActual, contrasenaNueva }) {
             try {
                 await cliente.cambiarContrasena(rol, contrasenaActual, contrasenaNueva);

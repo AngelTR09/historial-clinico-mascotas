@@ -80,6 +80,9 @@ export function crearClienteCognito({ idGrupoUsuarios, idCliente }) {
             if (!cognito) throw fallo("SinSesion");
             return renovarSesion(cognito);
         },
+        /** Cognito manda al correo un código para poner una contraseña nueva. */
+        pedirRecuperacion: (correo) => new Promise((resolver, rechazar) => usuario(correo).forgotPassword({ onSuccess: resolver, onFailure: rechazar })),
+        restablecer: (correo, codigo, nueva) => new Promise((resolver, rechazar) => usuario(correo).confirmPassword(codigo, nueva, { onSuccess: resolver, onFailure: rechazar })),
         /** Cambia la contraseña del usuario con la sesión abierta de ese rol. Cognito comprueba la actual. */
         async cambiarContrasena(rol, actual, nueva) {
             const cognito = grupo(almacenDeRol(rol)).getCurrentUser();

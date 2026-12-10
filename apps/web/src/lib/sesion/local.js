@@ -17,6 +17,8 @@ export function crearProveedorLocal({ api }) {
             return { token, rol };
         },
         reenviarCodigo: ({ rol, correo }) => api.post("/auth/resend-code", { rol, correo }, { token: null }),
+        olvideContrasena: ({ correo }) => api.post("/auth/forgot-password", { correo }, { token: null }),
+        restablecerContrasena: ({ correo, codigo, contrasenaNueva }) => api.post("/auth/reset-password", { correo, codigo, contrasenaNueva }, { token: null }),
         cambiarContrasena: ({ rol, contrasenaActual, contrasenaNueva }) => api.post("/auth/change-password", { rol, contrasenaActual, contrasenaNueva }, { token: SESION_POR_ROL[rol].leer() }),
     };
 }
