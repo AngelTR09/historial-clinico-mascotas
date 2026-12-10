@@ -3,6 +3,7 @@ import { RequiereAutenticacion } from "./components/auth/require-auth";
 import { RequiereAutenticacionVeterinario } from "./components/auth/require-vet-auth";
 import { PaginaAdministracion } from "./pages/admin/admin-page";
 import { PaginaCambiarContrasena } from "./pages/auth/change-password-page";
+import { PaginaOlvideContrasena } from "./pages/auth/forgot-password-page";
 import { PaginaPanel } from "./pages/owner/dashboard-page";
 import { PaginaInicioSesion } from "./pages/auth/login-page";
 import { PaginaDetalleMascota } from "./pages/owner/pet-detail-page";
@@ -21,6 +22,7 @@ export function App() {
       <Route path="/" element={<PaginaBienvenida />}/>
       <Route path="/register" element={<PaginaRegistro />}/>
       <Route path="/login" element={<PaginaInicioSesion />}/>
+      <Route path="/recuperar" element={<PaginaOlvideContrasena />}/>
       <Route path="/verificar" element={<PaginaVerificacionCorreo />}/>
       <Route path="/dashboard" element={<RequiereAutenticacion>
             <PaginaPanel />

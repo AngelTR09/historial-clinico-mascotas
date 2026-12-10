@@ -18,6 +18,8 @@ const PUBLICAS_A_PROPOSITO = new Map([
     ["POST /auth/login", "inicio de sesión (RNF 03 y 06): es donde nace la sesión"],
     ["POST /auth/verify", "activa la cuenta con el código del correo: aún no hay sesión"],
     ["POST /auth/resend-code", "reenvío del código: responde igual exista o no la cuenta"],
+    ["POST /auth/forgot-password", "pide el código para una contraseña nueva: responde igual exista o no la cuenta"],
+    ["POST /auth/reset-password", "contraseña nueva con el código del correo: quien la olvidó no tiene sesión"],
     ["GET /public/pets/:tokenQr", "ficha pública por QR (RF 21)"],
     ["POST /public/contact", "formulario de contacto enmascarado (RN 5)"],
     ["PUT /local-storage/*", "subida directa; se autoriza con URL firmada, no con sesión"],

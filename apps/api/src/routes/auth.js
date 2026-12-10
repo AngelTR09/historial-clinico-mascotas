@@ -1,6 +1,6 @@
-import { esquemaCambioContrasena, esquemaInicioSesion, esquemaReenvioCodigo, esquemaVerificacionCorreo } from "@hcm/shared";
+import { esquemaCambioContrasena, esquemaInicioSesion, esquemaOlvidoContrasena, esquemaReenvioCodigo, esquemaRestablecerContrasena, esquemaVerificacionCorreo } from "@hcm/shared";
 import { fabricaExigirDueno, fabricaExigirSesionLocal, fabricaExigirVeterinario } from "../plugins/auth.js";
-import { cambiarContrasena, iniciarSesion, reenviarCodigo, verificarCorreo } from "../use-cases/accounts/account-auth.js";
+import { cambiarContrasena, iniciarSesion, reenviarCodigo, restablecerContrasena, solicitarRestablecimiento, verificarCorreo } from "../use-cases/accounts/account-auth.js";
 /**
  * Inicio de sesión de dueños y veterinarios (RNF 03 y 06). Son públicas a propósito: es donde
  * nace la sesión. Con `PROVEEDOR_AUTENTICACION=cognito` responden 409: la sesión se inicia en Cognito.
@@ -23,6 +23,18 @@ export async function rutasAutenticacion(app, opts) {
         const { rol, contrasenaActual, contrasenaNueva } = esquemaCambioContrasena.parse(request.body);
         const idCuenta = rol === "veterinario" ? request.idVeterinario : request.idDueno;
         await cambiarContrasena({ rol, idCuenta, contrasenaActual, contrasenaNueva });
+        reply.code(204);
+    });
+    // "Olvidé mi contraseña": sin sesión. Igual que el reenvío, responde 202 exista o no el correo.
+    app.post("/auth/forgot-password", soloLocal, async (request, reply) => {
+        const input = esquemaOlvidoContrasena.parse(request.body);
+        await solicitarRestablecimiento(opts.ports, input);
+        reply.code(202);
+        return { enviado: true };
+    });
+    app.post("/auth/reset-password", soloLocal, async (request, reply) => {
+        const input = esquemaRestablecerContrasena.parse(request.body);
+        await restablecerContrasena(input);
         reply.code(204);
     });
     // Siempre 202 y el mismo cuerpo, exista o no el correo: no se puede enumerar cuentas.

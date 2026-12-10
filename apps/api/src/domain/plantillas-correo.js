@@ -15,6 +15,10 @@ const PLANTILLAS = {
         asunto: "Tu código de verificación",
         cuerpo: `Tu código es ${codigo}. Vence en ${minutosVigencia} minutos.\n\nSi no lo pediste, ignora este mensaje.`,
     }),
+    codigo_restablecer_contrasena: ({ codigo, minutosVigencia }) => ({
+        asunto: "Código para cambiar tu contraseña",
+        cuerpo: `Tu código para crear una contraseña nueva es ${codigo}. Vence en ${minutosVigencia} minutos.\n\nSi no lo pediste, ignora este mensaje: tu contraseña sigue igual.`,
+    }),
     // `etapa` distingue el aviso previo del que llega cuando la fecha ya pasó; los mensajes anteriores a
     // que existiera `etapa` se redactan como aviso previo.
     recordatorio_vencimiento_vacuna: ({ nombreMascota, vacuna, vencimiento, tipo, etapa }) => {

@@ -51,6 +51,7 @@ export function PaginaInicioSesion() {
           <label htmlFor="contrasena" className="mb-2 block text-sm font-medium text-ink">Contraseña</label>
           <CampoContrasenaVisible id="contrasena" autoComplete="current-password" maxLength={128} {...register("contrasena")}/>
           {errors.contrasena && <p className="mt-2 text-sm font-medium text-clay-ink">{errors.contrasena.message}</p>}
+          <Link to="/recuperar" className="mt-2 inline-block text-sm text-pine underline">¿Olvidaste tu contraseña?</Link>
         </div>
 
         {iniciar.isError && iniciar.error.name !== "ErrorPerfilPendiente" && <p role="alert" className="text-sm text-clay-ink">{iniciar.error.message}</p>}

@@ -243,3 +243,103 @@ export async function cambiarContrasena({ rol, idCuenta, contrasenaActual, contr
         .set({ contrasenaHash: await hashContrasena(contrasenaNueva), intentosFallidos: 0, bloqueadoHasta: null })
         .where(eq(tabla.id, cuenta.id));
 }
+
+/** El prefijo es distinto al del código de verificación: un código pedido para una cosa no sirve para la otra. */
+function hashDelCodigoDeRestablecer(idTitular, codigo) {
+    return hmacWithPepper(`codigo-restablecer:${idTitular}:${codigo}`);
+}
+
+/** Cuentas con contraseña que usan ese correo: puede haber una de dueño y otra de veterinario. */
+async function cuentasConCorreo(correo) {
+    const cuentas = [];
+    for (const rol of ROLES_SESION) {
+        const cuenta = await buscarCuenta(rol, correo);
+        if (cuenta) {
+            cuentas.push({ rol, cuenta });
+        }
+    }
+    return cuentas;
+}
+
+/**
+ * "Olvidé mi contraseña": manda un código al correo, sin revelar si hay una cuenta con él. Dentro del minuto
+ * siguiente a un envío no se manda otro. Si el correo tiene cuenta de dueño y de veterinario, el mismo código
+ * sirve para las dos.
+ */
+export async function solicitarRestablecimiento(ports, { correo }) {
+    const cuentas = await cuentasConCorreo(correo);
+    if (cuentas.length === 0) {
+        return;
+    }
+    for (const { rol, cuenta } of cuentas) {
+        const { columnaTitular } = CUENTAS[rol];
+        const [ultimo] = await db
+            .select({ creadoEn: verificacionesCorreo.creadoEn })
+            .from(verificacionesCorreo)
+            .where(eq(verificacionesCorreo[columnaTitular], cuenta.id))
+            .orderBy(desc(verificacionesCorreo.creadoEn))
+            .limit(1);
+        if (ultimo && Date.now() - ultimo.creadoEn.getTime() < SEGUNDOS_ENTRE_CODIGOS * 1000) {
+            return;
+        }
+    }
+    const codigo = codigoNuevo();
+    for (const { rol, cuenta } of cuentas) {
+        const { columnaTitular } = CUENTAS[rol];
+        await db
+            .update(verificacionesCorreo)
+            .set({ consumidoEn: new Date() })
+            .where(and(eq(verificacionesCorreo[columnaTitular], cuenta.id), isNull(verificacionesCorreo.consumidoEn)));
+        await db.insert(verificacionesCorreo).values({
+            [columnaTitular]: cuenta.id,
+            hashCodigo: hashDelCodigoDeRestablecer(cuenta.id, codigo),
+            venceEn: new Date(Date.now() + MINUTOS_VIGENCIA_CODIGO * 60_000),
+        });
+    }
+    try {
+        await ports.notificacion.notify({ to: cuentas[0].cuenta.correo, template: "codigo_restablecer_contrasena", data: { codigo, minutosVigencia: MINUTOS_VIGENCIA_CODIGO } });
+    }
+    catch (error) {
+        console.error("[auth] no se pudo enviar el código para cambiar la contraseña:", error.message);
+    }
+}
+
+/**
+ * Pone una contraseña nueva a quien demuestra que tiene el buzón. El código vale 15 minutos y 5 intentos, y se usa
+ * una sola vez. De paso levanta el bloqueo por intentos fallidos y da el correo por verificado.
+ */
+export async function restablecerContrasena({ correo, codigo, contrasenaNueva }) {
+    const acertadas = [];
+    const falladas = [];
+    for (const { rol, cuenta } of await cuentasConCorreo(correo)) {
+        const { columnaTitular } = CUENTAS[rol];
+        const [vigente] = await db
+            .select()
+            .from(verificacionesCorreo)
+            .where(and(eq(verificacionesCorreo[columnaTitular], cuenta.id), isNull(verificacionesCorreo.consumidoEn), gt(verificacionesCorreo.venceEn, new Date()), lt(verificacionesCorreo.intentos, INTENTOS_MAXIMOS_CODIGO)))
+            .orderBy(desc(verificacionesCorreo.creadoEn))
+            .limit(1);
+        if (!vigente) {
+            continue;
+        }
+        const coincide = iguales(vigente.hashCodigo, hashDelCodigoDeRestablecer(cuenta.id, codigo));
+        (coincide ? acertadas : falladas).push({ rol, cuenta, vigente });
+    }
+    if (acertadas.length === 0) {
+        for (const { vigente } of falladas) {
+            await db.update(verificacionesCorreo).set({ intentos: sql `${verificacionesCorreo.intentos} + 1` }).where(eq(verificacionesCorreo.id, vigente.id));
+        }
+        throw new ErrorSolicitudInvalida(MENSAJE_CODIGO);
+    }
+    const contrasenaHash = await hashContrasena(contrasenaNueva);
+    await db.transaction(async (tx) => {
+        for (const { rol, cuenta, vigente } of acertadas) {
+            const { tabla } = CUENTAS[rol];
+            await tx.update(verificacionesCorreo).set({ consumidoEn: new Date() }).where(eq(verificacionesCorreo.id, vigente.id));
+            await tx
+                .update(tabla)
+                .set({ contrasenaHash, correoVerificadoEn: cuenta.correoVerificadoEn ?? new Date(), intentosFallidos: 0, bloqueadoHasta: null })
+                .where(eq(tabla.id, cuenta.id));
+        }
+    });
+}

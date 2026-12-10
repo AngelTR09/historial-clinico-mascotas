@@ -252,6 +252,8 @@ describe("con Cognito el inicio de sesión propio queda cerrado", () => {
         ["/auth/login", { correo: "a@example.com", contrasena: "Clave-Segura-2026!" }],
         ["/auth/verify", { rol: "dueno", correo: "a@example.com", codigo: "123456" }],
         ["/auth/resend-code", { rol: "dueno", correo: "a@example.com" }],
+        ["/auth/forgot-password", { correo: "a@example.com" }],
+        ["/auth/reset-password", { correo: "a@example.com", codigo: "123456", contrasenaNueva: "Clave-Segura-2026!" }],
         ["/owners", {}],
         ["/vets", {}],
     ])("POST %s responde 409", async (url, payload) => {
