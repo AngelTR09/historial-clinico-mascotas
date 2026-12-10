@@ -15,7 +15,8 @@ const puertos = { ...base, notificacion: { notify: async (n) => void enviados.pu
 let app;
 
 beforeAll(async () => {
-    app = await buildApp(puertos);
+    // El tope por minuto tiene sus propias pruebas; aquí estorbaría porque todo el archivo comparte IP.
+    app = await buildApp(puertos, { limiteAutenticacionPorMinuto: 1000 });
 });
 afterAll(async () => {
     await app.close();
@@ -155,5 +156,37 @@ describe("sesiones inválidas no acceden a nada (RNF 06)", () => {
         const { token } = await registrarYVerificar();
         const comoVeterinario = await app.inject({ method: "GET", url: "/vets/me", headers: { authorization: `Bearer ${token}` } });
         expect(comoVeterinario.statusCode).toBeGreaterThanOrEqual(401);
+    });
+});
+
+describe("cambio de contraseña con la sesión abierta", () => {
+    const NUEVA = "Otra-Clave-Segura-2027!";
+    const cambiar = (token, cuerpo) => post("/auth/change-password", cuerpo, token ? { authorization: `Bearer ${token}` } : undefined);
+    const entrar = (correo, contrasena) => post("/auth/login", { correo, contrasena });
+
+    it("con la actual correcta, la nueva sirve para entrar y la anterior deja de servir", async () => {
+        const { datos, token } = await registrarYVerificar();
+        const respuesta = await cambiar(token, { rol: "dueno", contrasenaActual: CONTRASENA, contrasenaNueva: NUEVA });
+        expect(respuesta.statusCode).toBe(204);
+        expect((await entrar(datos.correo, NUEVA)).statusCode).toBe(200);
+        expect((await entrar(datos.correo, CONTRASENA)).statusCode).toBe(401);
+    });
+
+    it("con la actual equivocada responde 400 y no cambia nada", async () => {
+        const { datos, token } = await registrarYVerificar();
+        const respuesta = await cambiar(token, { rol: "dueno", contrasenaActual: "No-Es-La-Mia-2026!", contrasenaNueva: NUEVA });
+        expect(respuesta.statusCode).toBe(400);
+        expect((await entrar(datos.correo, CONTRASENA)).statusCode).toBe(200);
+    });
+
+    it("sin sesión responde 401, y una contraseña débil se rechaza", async () => {
+        expect((await cambiar(null, { rol: "dueno", contrasenaActual: CONTRASENA, contrasenaNueva: NUEVA })).statusCode).toBe(401);
+        const { token } = await registrarYVerificar();
+        expect((await cambiar(token, { rol: "dueno", contrasenaActual: CONTRASENA, contrasenaNueva: "corta" })).statusCode).toBe(400);
+    });
+
+    it("un token de dueño no cambia la contraseña de un veterinario", async () => {
+        const { token } = await registrarYVerificar();
+        expect((await cambiar(token, { rol: "veterinario", contrasenaActual: CONTRASENA, contrasenaNueva: NUEVA })).statusCode).toBe(401);
     });
 });

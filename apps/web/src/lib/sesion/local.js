@@ -1,3 +1,5 @@
+import { SESION_POR_ROL } from "./guardada";
+
 /** Inicio de sesión propio de la API (correo, contraseña y código). Es el de local y el valor por defecto en AWS. */
 export function crearProveedorLocal({ api }) {
     return {
@@ -15,5 +17,6 @@ export function crearProveedorLocal({ api }) {
             return { token, rol };
         },
         reenviarCodigo: ({ rol, correo }) => api.post("/auth/resend-code", { rol, correo }, { token: null }),
+        cambiarContrasena: ({ rol, contrasenaActual, contrasenaNueva }) => api.post("/auth/change-password", { rol, contrasenaActual, contrasenaNueva }, { token: SESION_POR_ROL[rol].leer() }),
     };
 }
