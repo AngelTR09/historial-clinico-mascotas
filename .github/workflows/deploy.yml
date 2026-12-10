@@ -128,8 +128,11 @@ jobs:
       contents: read
       id-token: write
 
+  # qa solo se despliega con la variable del repositorio QA_HABILITADO=true. Está apagado porque el plan gratuito de
+  # AWS admite dos bases de datos y las usan dev y prod.
   qa:
     name: qa
+    if: ${{ vars.QA_HABILITADO == 'true' }}
     needs: dev
     uses: ./.github/workflows/desplegar-entorno.yml
     with:
@@ -146,8 +149,9 @@ jobs:
   # (docs/habilitar-prod.md). Tampoco existe el rol de AWS de prod hasta agregarlo en el bootstrap.
   prod:
     name: prod
-    if: ${{ vars.PROD_HABILITADO == 'true' }}
-    needs: qa
+    # Si qa está apagado, prod sigue a dev. Si qa corre y falla, prod no se despliega.
+    if: ${{ !cancelled() && vars.PROD_HABILITADO == 'true' && needs.dev.result == 'success' && (needs.qa.result == 'success' || needs.qa.result == 'skipped') }}
+    needs: [dev, qa]
     uses: ./.github/workflows/desplegar-entorno.yml
     with:
       entorno: prod
