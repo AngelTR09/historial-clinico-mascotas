@@ -147,5 +147,15 @@ export function crearProveedorCognito({ api, cliente }) {
             return renovando.get(rol);
         },
         cerrarSesion: (rol) => cliente.salir(rol),
+        async cambiarContrasena({ rol, contrasenaActual, contrasenaNueva }) {
+            try {
+                await cliente.cambiarContrasena(rol, contrasenaActual, contrasenaNueva);
+            }
+            catch (error) {
+                // Aquí "no autorizado" es la contraseña actual equivocada, no una sesión terminada.
+                if (codigoDe(error) === "NotAuthorizedException") throw new ErrorApi("La contraseña actual no es correcta", 400, {});
+                throw traducir(error);
+            }
+        },
     };
 }

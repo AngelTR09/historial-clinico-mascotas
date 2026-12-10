@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { INTENTOS_MAXIMOS_CODIGO, ROLES_SESION } from "../constants.js";
 import { esquemaCorreo, LIMITES, tieneCaracterDeControl } from "./campos.js";
+import { esquemaContrasena } from "./primitives.js";
 
 export const rolSesionSchema = z.enum(ROLES_SESION);
 
@@ -36,5 +37,14 @@ export const esquemaReenvioCodigo = z.object({
     rol: rolSesionSchema,
     correo,
 });
+
+/** Cambio de contraseña con la sesión abierta: la actual solo se compara; la nueva cumple la política del alta. */
+export const esquemaCambioContrasena = z
+    .object({
+        rol: rolSesionSchema.default("dueno"),
+        contrasenaActual: contrasenaDeEntrada,
+        contrasenaNueva: esquemaContrasena,
+    })
+    .refine((datos) => datos.contrasenaNueva !== datos.contrasenaActual, { path: ["contrasenaNueva"], message: "Elige una contraseña distinta a la actual" });
 
 export { INTENTOS_MAXIMOS_CODIGO };

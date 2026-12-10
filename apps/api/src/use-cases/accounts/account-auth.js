@@ -3,11 +3,11 @@ import { randomInt, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { config } from "../../config.js";
 import { hmacWithPepper } from "../../crypto/symmetric.js";
-import { verificarContrasena, verificarContrasenaFicticia } from "../../crypto/password.js";
+import { hashContrasena, verificarContrasena, verificarContrasenaFicticia } from "../../crypto/password.js";
 import { db } from "../../db/client.js";
 import { duenos, verificacionesCorreo, veterinarios } from "../../db/schema.js";
 import { esViolacionDeUnicidad } from "../../domain/db-errors.js";
-import { ErrorConflicto, ErrorCuentaSinVerificar, ErrorNoAutorizado, ErrorProhibido } from "../../domain/errors.js";
+import { ErrorConflicto, ErrorCuentaSinVerificar, ErrorNoAutorizado, ErrorProhibido, ErrorSolicitudInvalida } from "../../domain/errors.js";
 const INTENTOS_FALLIDOS_PARA_BLOQUEAR = 5;
 const MINUTOS_BLOQUEO = 15;
 const SEGUNDOS_ENTRE_CODIGOS = 60;
@@ -214,4 +214,32 @@ export async function iniciarSesion(ports, { rol, correo, contrasena }) {
     const { tabla } = CUENTAS[rolCuenta];
     await db.update(tabla).set({ intentosFallidos: 0, bloqueadoHasta: null }).where(eq(tabla.id, cuenta.id));
     return { token: await CUENTAS[rolCuenta].emitirToken(ports, cuenta.id), rol: rolCuenta };
+}
+/**
+ * Cambia la contraseña de la cuenta que tiene la sesión abierta. Pide la actual, para que una sesión olvidada en
+ * otro equipo no baste para quedarse con la cuenta, y comparte el bloqueo del inicio de sesión: cinco fallos
+ * seguidos la bloquean 15 minutos. La contraseña errónea es un 400 y no un 401, que cerraría la sesión en la web.
+ */
+export async function cambiarContrasena({ rol, idCuenta, contrasenaActual, contrasenaNueva }) {
+    const { tabla } = CUENTAS[rol];
+    const [cuenta] = await db.select().from(tabla).where(eq(tabla.id, idCuenta)).limit(1);
+    if (!cuenta?.contrasenaHash) {
+        throw new ErrorSolicitudInvalida("Esta cuenta no tiene contraseña");
+    }
+    if (cuenta.bloqueadoHasta && cuenta.bloqueadoHasta.getTime() > Date.now()) {
+        throw new ErrorProhibido("Demasiados intentos fallidos. Intenta de nuevo en unos minutos");
+    }
+    if (!(await verificarContrasena(contrasenaActual, cuenta.contrasenaHash))) {
+        const intentos = cuenta.intentosFallidos + 1;
+        const bloquear = intentos >= INTENTOS_FALLIDOS_PARA_BLOQUEAR;
+        await db
+            .update(tabla)
+            .set({ intentosFallidos: bloquear ? 0 : intentos, bloqueadoHasta: bloquear ? new Date(Date.now() + MINUTOS_BLOQUEO * 60_000) : null })
+            .where(eq(tabla.id, cuenta.id));
+        throw new ErrorSolicitudInvalida("La contraseña actual no es correcta");
+    }
+    await db
+        .update(tabla)
+        .set({ contrasenaHash: await hashContrasena(contrasenaNueva), intentosFallidos: 0, bloqueadoHasta: null })
+        .where(eq(tabla.id, cuenta.id));
 }

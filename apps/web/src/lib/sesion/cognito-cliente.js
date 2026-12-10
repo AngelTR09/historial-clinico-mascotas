@@ -80,6 +80,13 @@ export function crearClienteCognito({ idGrupoUsuarios, idCliente }) {
             if (!cognito) throw fallo("SinSesion");
             return renovarSesion(cognito);
         },
+        /** Cambia la contraseña del usuario con la sesión abierta de ese rol. Cognito comprueba la actual. */
+        async cambiarContrasena(rol, actual, nueva) {
+            const cognito = grupo(almacenDeRol(rol)).getCurrentUser();
+            if (!cognito) throw fallo("SinSesion");
+            await prometer((listo) => cognito.getSession(listo));
+            await prometer((listo) => cognito.changePassword(actual, nueva, listo));
+        },
         /** Revoca el token de renovación y borra lo guardado. Si no hay red, al menos se borra en este navegador. */
         async salir(rol) {
             const almacen = almacenDeRol(rol);
